@@ -11,7 +11,7 @@ export async function workspaceApi(path: string, options: RequestInit = {}) {
   try { data = JSON.parse(raw); } catch {
     throw new Error(response.status === 413 ? 'This file is too large. Use a lease under 10 MB.' : 'The service returned an unexpected response. Your draft is safe; please retry.');
   }
-  if (!response.ok) throw new Error(data.error || 'Unable to save. Please try again.');
+  if (!response.ok) throw Object.assign(new Error(data.error || 'Unable to save. Please try again.'), {code:typeof data.code==='string'?data.code:undefined,retryable:typeof data.retryable==='boolean'?data.retryable:undefined});
   return data;
 }
 

@@ -161,3 +161,25 @@ atomic approval APIs. No database migration or tenant communication is required.
 Validation includes real component event-handler checks with isolated upload and
 extraction services, the workspace regression suite and production compilation.
 Actual uploaded-lease usability and completion time remain to be measured.
+
+
+## Completed PDF investigation (November 29)
+
+A real 35-page completed lease passed local private-source validation and was
+submitted through the actual extraction route to the configured provider, with
+a local source/authentication double and no production record writes. The provider
+returned HTTP 400 because its credit balance was too low. The route had reduced
+this to a generic 503, so model extraction accuracy could not be established.
+No uploaded lease, tenant contact details or raw provider results are committed
+to this repository. Restoring provider credits and rerunning the real PDF remains
+a release acceptance dependency; simulated response tests are not an accuracy claim.
+
+Provider failures now have safe error codes and retryability; billing/configuration
+failures are logged without document content and do not prompt an immediate retry
+loop. Output truncation is rejected, missing core facts are flagged, correctly
+grouped dollar strings are normalized without accepting ambiguous amounts, and
+multiple tenant contacts remain reviewable without an arbitrary primary recipient.
+The extraction prompt distinguishes signatures from term dates, move-in totals
+from recurring rent/deposit, and tenant contacts from owner/broker contacts.
+The reader has a 100-second request budget within a 120-second server limit.
+Unknown/conflicting facts remain unverified owner-reviewed suggestions.
