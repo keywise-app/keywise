@@ -55,7 +55,7 @@
   ],
   "functions": {
     "app/api/extract-lease/route.ts": {
-      "maxDuration": 60,
+      "maxDuration": 120,
       "memory": 1024
     },
     "app/api/process-document/route.ts": {
