@@ -137,3 +137,27 @@ month-end/leap dates, stale approvals, partial-receipt preservation, conflicts,
 fixed-term bounds, renewal conflicts and server-only privileges. Provider calls
 are prohibited in schedule tests. Real-account browser acceptance is still
 required to measure usability and time savings.
+
+
+## Lease-first intake and consistent review UI (November 29)
+
+Add Building now starts with the same lease upload used by Add Tenant, instead
+of requiring a separate building form first. An explicit vacant-building/manual
+option remains available, and the manual building form also links to lease upload.
+The importer starts with a focused upload screen and only opens editable fields
+after a file or manual entry is chosen. Saved drafts are explicit resume choices;
+opening and closing a blank importer creates no empty draft.
+
+A scoped visual system gives the flow one font, consistent field/button sizing,
+a three-step indicator, a scrollable review area and persistent action footer.
+Repeated address inputs are removed; lease dates/deposit, contacts, rent charges
+and source excerpts are progressively disclosed. Existing-unit uploads preserve
+unit identity while allowing the document’s extracted rent to populate the form.
+All owned property records remain selectable, including legacy records without
+the newer is_unit flag. No current-tenancy state is inferred from old lease dates.
+
+This is a UI release using the existing private upload, extraction, draft and
+atomic approval APIs. No database migration or tenant communication is required.
+Validation includes real component event-handler checks with isolated upload and
+extraction services, the workspace regression suite and production compilation.
+Actual uploaded-lease usability and completion time remain to be measured.

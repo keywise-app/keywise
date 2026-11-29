@@ -487,7 +487,7 @@ export default function Portfolio() {
           )}
           <button onClick={() => {
             if (plan && !plan.canAddBuilding) { setShowUpgrade('building'); return; }
-            setBuildingForm(emptyBuilding); setEditingBuilding(null); setShowAddBuilding(true);
+            setWizardUnit(null); setShowWizard(true);
           }} style={{ ...btn.primary, fontSize: 12, padding: '7px 14px' }}>
             + Add Building
           </button>
@@ -500,9 +500,10 @@ export default function Portfolio() {
           <div style={{ fontSize: 40, marginBottom: 12 }}>🏘️</div>
           <div style={{ fontWeight: 700, fontSize: 16, color: T.navy, marginBottom: 6 }}>Add your first building</div>
           <div style={{ color: T.inkMuted, fontSize: 13, marginBottom: 24, maxWidth: 400, margin: '0 auto 24px' }}>
-            Start with the building — then add individual units. Mortgage, insurance, and shared costs live at the building level.
+            Upload a lease to fill in the building, unit and tenant together. Add mortgage, insurance and shared costs later.
           </div>
-          <button onClick={() => setShowAddBuilding(true)} style={{ ...btn.primary }}>+ Add Building</button>
+          <button onClick={() => {setWizardUnit(null);setShowWizard(true);}} style={{ ...btn.primary }}>Upload a lease to add your building</button>
+          <button onClick={() => {setBuildingForm(emptyBuilding);setEditingBuilding(null);setShowAddBuilding(true);}} style={{...btn.ghost,marginLeft:8}}>Enter building manually</button>
         </div>
       )}
 
@@ -841,6 +842,7 @@ export default function Portfolio() {
               Mortgage, insurance, and shared costs live at the building level.
             </div>
 
+            {!editingBuilding&&<div style={{background:T.tealLight,padding:14,borderRadius:10,marginBottom:16}}><strong>Have an existing lease?</strong><p>Fill in the building, unit and tenant from your document.</p><button style={btn.primary} onClick={()=>{setShowAddBuilding(false);setWizardUnit(null);setShowWizard(true);}}>Upload a lease instead</button></div>}
             <div style={{ marginBottom: 14 }}>
               <label style={label}>Building Address *</label>
               <AddressInput
@@ -1055,6 +1057,7 @@ export default function Portfolio() {
       {showWizard && (
         <AddTenantWizard
           preselectedUnit={wizardUnit}
+          onManualBuilding={!wizardUnit?()=>{setShowWizard(false);setBuildingForm(emptyBuilding);setEditingBuilding(null);setShowAddBuilding(true);}:undefined}
           onComplete={() => { setShowWizard(false); setWizardUnit(null); fetchAll(); }}
           onClose={() => { setShowWizard(false); setWizardUnit(null); }}
         />

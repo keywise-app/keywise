@@ -417,10 +417,10 @@ Keep it warm, clear, and under 180 words. No bullet points. Format as a letter.`
         <div style={{ background: T.surface, border: `1px solid ${T.border}`, borderRadius: T.radius, padding: 60, textAlign: 'center', boxShadow: T.shadow }}>
           <div style={{ fontSize: 48, marginBottom: 16 }}>👥</div>
           <div style={{ fontWeight: 700, fontSize: 20, color: T.navy, marginBottom: 8 }}>No tenants yet</div>
-          <div style={{ color: T.inkMuted, fontSize: 14, marginBottom: 28 }}>Add your first tenant to start tracking leases, payments, and communications.</div>
+          <div style={{ color: T.inkMuted, fontSize: 14, marginBottom: 28 }}>Upload an existing lease to fill in your building, unit and tenant together. Review once, then save.</div>
           <button onClick={() => setShowWizard(true)}
             style={{ ...btn.primary, fontSize: 15, padding: '12px 28px', background: T.teal, color: T.navy, fontWeight: 700 }}>
-            + Add Your First Tenant
+            Upload a lease to add your tenant
           </button>
         </div>
       )}
