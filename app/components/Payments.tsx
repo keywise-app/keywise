@@ -1,11 +1,12 @@
 'use client';
-import {rentSummary} from '@/lib/workspace/records';
+import {rentSummary,tenancyState,localDate} from '@/lib/workspace/records';
 import { workspaceApi, workspaceFetch } from '../lib/workspace-api';
 import { useState, useEffect } from 'react';
 import { supabase } from '../lib/supabase';
 import { callClaude } from '../lib/claude';
 import { T, input, label, btn } from '../lib/theme';
 import RentLedger from './workspace/RentLedger';
+import RentSchedule from './workspace/RentSchedule';
 import { getLimits } from '../lib/planLimits';
 
 type Payment = {
@@ -53,8 +54,6 @@ export default function Payments() {
   const [aiReminder, setAiReminder] = useState('');
   const [loadingReminder, setLoadingReminder] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [generating, setGenerating] = useState(false);
-  const [schedulePreview, setSchedulePreview] = useState<{ date: string; amount: number }[]>([]);
   const [landlordUserId, setLandlordUserId] = useState('');
   const [landlordStripeConnected, setLandlordStripeConnected] = useState(false);
   const [onlinePayments, setOnlinePayments] = useState(true);
@@ -105,92 +104,9 @@ export default function Payments() {
     await workspaceFetch('/api/check-overdue', { method: 'POST' });
   };
 
-  const generatePaymentDates = (lease: Lease): { date: string; amount: number }[] => {
-    if (!lease.start_date || !lease.end_date || !lease.rent) return [];
-    const dates: { date: string; amount: number }[] = [];
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const end = new Date(lease.end_date);
-    const payDay = lease.payment_day || 1;
-
-    if (!lease.payment_frequency || lease.payment_frequency === 'monthly') {
-      // Start from the next occurrence of payDay that is >= today
-      let current = new Date(today.getFullYear(), today.getMonth(), payDay);
-      if (current < today) current = new Date(today.getFullYear(), today.getMonth() + 1, payDay);
-      while (current <= end) {
-        dates.push({ date: current.toISOString().split('T')[0], amount: lease.rent });
-        current = new Date(current.getFullYear(), current.getMonth() + 1, payDay);
-      }
-    } else if (lease.payment_frequency === 'bi-weekly') {
-      // Find next bi-weekly date from lease start that is >= today
-      const start = new Date(lease.start_date);
-      let current = new Date(start);
-      while (current < today) current = new Date(current.getTime() + 14 * 86400000);
-      while (current <= end) {
-        dates.push({ date: current.toISOString().split('T')[0], amount: Math.round(lease.rent / 2) });
-        current = new Date(current.getTime() + 14 * 86400000);
-      }
-    } else if (lease.payment_frequency === 'weekly') {
-      // Find next weekly date from lease start that is >= today
-      const start = new Date(lease.start_date);
-      let current = new Date(start);
-      while (current < today) current = new Date(current.getTime() + 7 * 86400000);
-      while (current <= end) {
-        dates.push({ date: current.toISOString().split('T')[0], amount: Math.round(lease.rent / 4) });
-        current = new Date(current.getTime() + 7 * 86400000);
-      }
-    }
-    return dates;
-  };
-
   const openScheduleWizard = (lease: Lease) => {
-    setSelectedLease({ ...lease });
-    setSchedulePreview(generatePaymentDates(lease));
+    setSelectedLease(lease);
     setShowSchedule(true);
-  };
-
-  const generateSchedule = async () => {
-    if (!selectedLease) return;
-    setGenerating(true);
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) { setGenerating(false); return; }
-
-    const dates = generatePaymentDates(selectedLease);
-    let created = 0;
-    let skipped = 0;
-    const today = new Date().toISOString().split('T')[0];
-
-    for (const { date, amount } of dates) {
-      // Check if payment already exists for this date
-      const { data: existing } = await supabase.from('payments').select('id').eq('lease_id', selectedLease.id).eq('due_date', date);
-      if (existing && existing.length > 0) { skipped++; continue; }
-      const { error: insertErr } = await supabase.from('payments').insert({
-        user_id: user.id,
-        lease_id: selectedLease.id,
-        tenant_name: selectedLease.tenant_name,
-        property: selectedLease.property,
-        amount: Math.round(amount),
-        due_date: date,
-        status: 'pending',
-      });
-      if (!insertErr) created++;
-      else skipped++;
-    }
-
-    // Save schedule settings back to lease
-    await supabase.from('leases').update({
-      payment_day: selectedLease.payment_day || 1,
-      payment_frequency: selectedLease.payment_frequency || 'monthly',
-      late_fee_percent: selectedLease.late_fee_percent || 5,
-      late_fee_days: selectedLease.late_fee_days || 3,
-      late_fee_type: selectedLease.late_fee_type || 'percent',
-    }).eq('id', selectedLease.id);
-
-    await fetchAll();
-    setShowSchedule(false);
-    setSelectedLease(null);
-    alert('✓ Created ' + created + ' payment' + (created !== 1 ? 's' : '') + (skipped > 0 ? ', skipped ' + skipped + ' existing' : '') + ' for ' + selectedLease.tenant_name);
-    setGenerating(false);
   };
 
   const addPayment = async () => {
@@ -303,7 +219,8 @@ export default function Payments() {
   const monthlyRent=rentSummary(thisMonth);
   const totalExpected=monthlyRent.scheduled,totalCollected=monthlyRent.paid;
   const overdue=payments.filter(p=>rentSummary([p]).overdue>0);
-  const leasesWithoutSchedules = leases.filter(l => !payments.some(p => p.lease_id === l.id));
+  const activeLeases=leases.filter(l=>!['ended','archived','needs_review'].includes(tenancyState(l)));
+  const leasesWithoutSchedules = activeLeases.filter(l => !payments.some(p => p.lease_id === l.id && p.due_date>=localDate() && rentSummary([p]).scheduled>0));
 
   const statusStyle = (status: string) => {
     if (status === 'paid') return { background: T.greenLight, color: T.greenDark };
@@ -311,7 +228,6 @@ export default function Payments() {
     return { background: T.amberLight, color: T.amberDark };
   };
 
-  const ordinal = (n: number) => n === 1 ? '1st' : n === 2 ? '2nd' : n === 3 ? '3rd' : n + 'th';
 
   return (
     <div>
@@ -339,9 +255,9 @@ export default function Payments() {
       {/* Set up schedules prompt */}
       {leasesWithoutSchedules.length > 0 && (
         <div style={{ background: T.tealLight, border: `1px solid ${T.teal}33`, borderRadius: T.radiusSm, padding: '14px 18px', marginBottom: 20 }}>
-          <div style={{ fontWeight: 700, fontSize: 13, color: T.tealDark, marginBottom: 8 }}>✦ Set Up Recurring Payments</div>
+          <div style={{ fontWeight: 700, fontSize: 13, color: T.tealDark, marginBottom: 8 }}>Review rent schedules</div>
           <div style={{ fontSize: 13, color: T.inkMid, marginBottom: 12 }}>
-            These leases don't have payment schedules yet. Terms will be pre-filled from your lease contracts.
+            These tenancies have no current or future rent charges. Review a bounded schedule using the current rent.
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             {leasesWithoutSchedules.map(lease => (
@@ -401,10 +317,10 @@ export default function Payments() {
           ))}
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
-          {leases.length > 0 && (
-            <button onClick={() => openScheduleWizard(leases[0])}
+          {activeLeases.length > 0 && (
+            <button onClick={() => openScheduleWizard(activeLeases[0])}
               style={{ ...btn.teal, fontSize: 12, padding: '7px 14px' }}>
-              ✦ Set Up Recurring
+              Review rent schedule
             </button>
           )}
           <button onClick={() => setShowRequest(true)} style={{ ...btn.ghost, fontSize: 12, padding: '7px 14px' }}>
@@ -422,7 +338,7 @@ export default function Payments() {
           <div style={{ fontSize: 32, marginBottom: 12 }}>💳</div>
           <div style={{ fontWeight: 700, fontSize: 15, color: T.navy, marginBottom: 6 }}>No payments yet</div>
           <div style={{ color: T.inkMuted, fontSize: 13, marginBottom: 20 }}>
-            Set up recurring payment schedules aligned with your lease terms.
+            Review monthly rent charges aligned with your lease terms.
           </div>
           {leases.length > 0 && (
             <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
@@ -516,169 +432,11 @@ export default function Payments() {
         </div>
       )}
 
-      {/* Schedule Wizard Modal */}
       {showSchedule && selectedLease && (
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 100 }}
-          onClick={() => { setShowSchedule(false); setSelectedLease(null); }}>
-          <div style={{ background: T.surface, borderRadius: T.radiusLg, padding: 32, width: 580, maxHeight: '90vh', overflowY: 'auto', boxShadow: T.shadowMd }}
-            onClick={e => e.stopPropagation()}>
-            <div style={{ fontWeight: 700, fontSize: 18, color: T.navy, marginBottom: 4 }}>✦ Payment Schedule</div>
-            <div style={{ fontSize: 13, color: T.inkMuted, marginBottom: 24 }}>{selectedLease.tenant_name} · {selectedLease.property}</div>
-
-            {/* Lease info */}
-            <div style={{ background: T.bg, borderRadius: T.radiusSm, padding: 16, marginBottom: 20, display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 16 }}>
-              {[
-                { label: 'Monthly Rent', value: '$' + (selectedLease.rent || 0).toLocaleString() + '/mo' },
-                { label: 'Lease Start', value: selectedLease.start_date || '—' },
-                { label: 'Lease End', value: selectedLease.end_date || '—' },
-              ].map(item => (
-                <div key={item.label}>
-                  <div style={{ fontSize: 11, color: T.inkMuted, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.4px' }}>{item.label}</div>
-                  <div style={{ fontSize: 14, fontWeight: 700, color: T.navy, marginTop: 3 }}>{item.value}</div>
-                </div>
-              ))}
-            </div>
-
-            {/* Contract terms banner */}
-            {(selectedLease.late_fee_percent > 0 || selectedLease.lease_terms_raw) && (
-              <div style={{ background: T.tealLight, border: `1px solid ${T.teal}33`, borderRadius: T.radiusSm, padding: 14, marginBottom: 20 }}>
-                <div style={{ fontSize: 12, fontWeight: 700, color: T.tealDark, textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: 8 }}>
-                  ✦ From Your Lease Contract
-                </div>
-                {selectedLease.lease_terms_raw && (
-                  <div style={{ fontSize: 12, color: T.inkMid, fontStyle: 'italic', marginBottom: 10, lineHeight: 1.6, background: T.surface, borderRadius: T.radiusSm, padding: '8px 12px' }}>
-                    "{selectedLease.lease_terms_raw}"
-                  </div>
-                )}
-                <div style={{ display: 'flex', gap: 24, fontSize: 13 }}>
-                  {selectedLease.late_fee_percent > 0 && (
-                    <div>
-                      <span style={{ color: T.inkMuted, fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.4px' }}>Late Fee </span>
-                      <span style={{ fontWeight: 700, color: T.navy }}>
-                        {selectedLease.late_fee_type === 'fixed' ? '$' + selectedLease.late_fee_percent : selectedLease.late_fee_percent + '%'}
-                      </span>
-                    </div>
-                  )}
-                  {selectedLease.late_fee_days > 0 && (
-                    <div>
-                      <span style={{ color: T.inkMuted, fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.4px' }}>Grace Period </span>
-                      <span style={{ fontWeight: 700, color: T.navy }}>{selectedLease.late_fee_days} days</span>
-                    </div>
-                  )}
-                  {selectedLease.payment_day > 0 && (
-                    <div>
-                      <span style={{ color: T.inkMuted, fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.4px' }}>Due </span>
-                      <span style={{ fontWeight: 700, color: T.navy }}>{ordinal(selectedLease.payment_day)} of month</span>
-                    </div>
-                  )}
-                </div>
-                {!selectedLease.lease_terms_raw && (
-                  <div style={{ fontSize: 11, color: T.inkMuted, marginTop: 8 }}>
-                    Upload your lease PDF to auto-extract the exact contract language.
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* Schedule settings */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 20 }}>
-              <div>
-                <label style={label}>Payment Frequency</label>
-                <select style={input} value={selectedLease.payment_frequency || 'monthly'}
-                  onChange={e => {
-                    const updated = { ...selectedLease, payment_frequency: e.target.value };
-                    setSelectedLease(updated);
-                    setSchedulePreview(generatePaymentDates(updated));
-                  }}>
-                  <option value="monthly">Monthly</option>
-                  <option value="bi-weekly">Bi-weekly</option>
-                  <option value="weekly">Weekly</option>
-                </select>
-              </div>
-              <div>
-                <label style={label}>Payment Due Day</label>
-                <select style={input} value={selectedLease.payment_day || 1}
-                  onChange={e => {
-                    const updated = { ...selectedLease, payment_day: +e.target.value };
-                    setSelectedLease(updated);
-                    setSchedulePreview(generatePaymentDates(updated));
-                  }}>
-                  {Array.from({ length: 28 }, (_, i) => i + 1).map(d => (
-                    <option key={d} value={d}>{ordinal(d)} of the month</option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label style={label}>
-                  Late Fee {selectedLease.lease_terms_raw ? '— from contract ✓' : ''}
-                </label>
-                <div style={{ display: 'flex', gap: 8 }}>
-                  <select style={{ ...input, width: 80, flexShrink: 0 }} value={selectedLease.late_fee_type || 'percent'}
-                    onChange={e => setSelectedLease({ ...selectedLease, late_fee_type: e.target.value })}>
-                    <option value="percent">%</option>
-                    <option value="fixed">$</option>
-                  </select>
-                  <input style={input} type="number" value={selectedLease.late_fee_percent || ''}
-                    onChange={e => setSelectedLease({ ...selectedLease, late_fee_percent: +e.target.value })}
-                    placeholder={selectedLease.late_fee_type === 'fixed' ? '50' : '5'} />
-                </div>
-                {selectedLease.lease_terms_raw && (
-                  <div style={{ fontSize: 11, color: T.tealDark, marginTop: 4 }}>✓ Pre-filled from your lease</div>
-                )}
-              </div>
-              <div>
-                <label style={label}>
-                  Grace Period (days) {selectedLease.lease_terms_raw ? '— from contract ✓' : ''}
-                </label>
-                <input style={input} type="number" value={selectedLease.late_fee_days || ''}
-                  onChange={e => setSelectedLease({ ...selectedLease, late_fee_days: +e.target.value })}
-                  placeholder="3" />
-                {selectedLease.lease_terms_raw && (
-                  <div style={{ fontSize: 11, color: T.tealDark, marginTop: 4 }}>✓ Pre-filled from your lease</div>
-                )}
-              </div>
-            </div>
-
-            {/* Preview */}
-            <div style={{ marginBottom: 20 }}>
-              <div style={{ background: T.bg, border: `1px solid ${T.border}`, borderRadius: T.radiusSm, padding: '10px 14px', marginBottom: 12, fontSize: 12, color: T.inkMuted, lineHeight: 1.5 }}>
-                Payments will be tracked starting from today. Historical payments before {new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })} are not imported.
-              </div>
-              <div style={{ fontSize: 12, fontWeight: 700, color: T.inkMuted, textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: 10 }}>
-                Preview — {schedulePreview.length} payments · ${schedulePreview.reduce((s, p) => s + p.amount, 0).toLocaleString()} total
-              </div>
-              <div style={{ maxHeight: 220, overflowY: 'auto', border: `1px solid ${T.border}`, borderRadius: T.radiusSm }}>
-                {schedulePreview.slice(0, 36).map((p, i) => {
-                  const graceDays = selectedLease.late_fee_days || 3;
-                  const lateDate = new Date(p.date);
-                  lateDate.setDate(lateDate.getDate() + graceDays);
-                  return (
-                    <div key={i} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 14px', borderBottom: i < schedulePreview.length - 1 ? `1px solid ${T.border}` : 'none', fontSize: 13 }}>
-                      <span style={{ color: T.ink }}>{p.date}</span>
-                      <span style={{ fontSize: 11, color: T.inkMuted }}>
-                        Late fee after {lateDate.toISOString().split('T')[0]}
-                      </span>
-                      <span style={{ fontWeight: 600, color: T.navy }}>${p.amount.toLocaleString()}</span>
-                    </div>
-                  );
-                })}
-                {schedulePreview.length > 36 && (
-                  <div style={{ padding: '8px 14px', fontSize: 12, color: T.inkMuted, textAlign: 'center' }}>
-                    + {schedulePreview.length - 36} more payments…
-                  </div>
-                )}
-              </div>
-            </div>
-
-            <div style={{ display: 'flex', gap: 10 }}>
-              <button onClick={generateSchedule} disabled={generating || schedulePreview.length === 0}
-                style={{ ...btn.primary, flex: 1, justifyContent: 'center' }}>
-                {generating ? 'Generating…' : '✦ Generate ' + schedulePreview.length + ' Payments'}
-              </button>
-              <button onClick={() => { setShowSchedule(false); setSelectedLease(null); }} style={{ ...btn.ghost }}>
-                Cancel
-              </button>
-            </div>
+        <div role="dialog" aria-modal="true" aria-label="Review rent schedule" style={{position:'fixed',inset:0,background:'rgba(0,0,0,0.4)',display:'flex',alignItems:'center',justifyContent:'center',zIndex:100}}>
+          <div style={{width:620,maxWidth:'95vw',maxHeight:'90vh',overflowY:'auto'}}>
+            <label style={{...label,background:T.surface,padding:12,display:'block'}}>Tenancy<select style={input} value={selectedLease.id} onChange={e=>{const lease=activeLeases.find(l=>l.id===e.target.value);if(lease)setSelectedLease(lease);}}>{activeLeases.map(l=><option key={l.id} value={l.id}>{l.tenant_name} · {l.property}</option>)}</select></label>
+            <RentSchedule key={selectedLease.id} leaseId={selectedLease.id} onSaved={()=>void fetchAll()} onCancel={()=>{setShowSchedule(false);setSelectedLease(null);}} />
           </div>
         </div>
       )}
