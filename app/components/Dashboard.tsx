@@ -1,4 +1,5 @@
 'use client';
+import {rentSummary,tenancyState,localDate} from '@/lib/workspace/records';
 import { useState, useEffect } from 'react';
 import { supabase } from '../lib/supabase';
 import { callClaude } from '../lib/claude';
@@ -44,8 +45,8 @@ function OnboardingChecklist({ onNavigate }: { onNavigate: (p: string) => void }
       setSteps([
         { label: 'Add your first property', done: (prRes.count ?? 0) > 0, page: 'portfolio' },
         { label: 'Upload a lease', done: (lRes.count ?? 0) > 0, page: 'portfolio' },
-        { label: 'Invite a tenant', done: (invRes.count ?? 0) > 0, page: 'tenants' },
-        { label: 'Set up online payments', done: (payRes.count ?? 0) > 0, page: 'tenants' },
+        { label: 'Review your tenant records', done: (lRes.count ?? 0) > 0, page: 'tenants' },
+        { label: 'Review rent tracking', done: (payRes.count ?? 0) > 0, page: 'tenants' },
         { label: 'Upload a document', done: (docRes.count ?? 0) > 0, page: 'operations' },
       ]);
       setLoading(false);
@@ -99,11 +100,8 @@ function AIDailyDigest({ leases, payments, maintenance, expenses }: {
   const [digest, setDigest] = useState('');
   const [loading, setLoading] = useState(false);
   const today = new Date().toISOString().slice(0, 10);
-  const cacheKey = `kw_digest_${today}`;
 
   useEffect(() => {
-    const cached = localStorage.getItem(cacheKey);
-    if (cached) { setDigest(cached); return; }
     if (leases.length > 0) fetchDigest();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [leases.length]);
@@ -112,30 +110,28 @@ function AIDailyDigest({ leases, payments, maintenance, expenses }: {
     if (leases.length === 0) { setLoading(false); return; }
     setLoading(true);
     const now = new Date();
-    const overduePayments = payments.filter(p => p.status === 'overdue');
+    const overduePayments = payments.filter(p=>rentSummary([p]).overdue>0);
     const expiring = leases.filter(l => {
-      if (!l.end_date) return false;
+      if(!l.end_date||tenancyState(l)!=='active_fixed')return false;
       const days = Math.ceil((new Date(l.end_date).getTime() - now.getTime()) / 86400000);
       return days > 0 && days <= 60;
     });
     const highMaint = maintenance.filter(m => m.priority === 'high' && m.status !== 'resolved');
     const thisMonth = now.getMonth(), thisYear = now.getFullYear();
-    const collected = payments
-      .filter(p => p.status === 'paid' && (() => { const d = new Date(p.due_date); return d.getMonth() === thisMonth && d.getFullYear() === thisYear; })())
-      .reduce((s, p) => s + (p.amount || 0), 0);
-    const totalRent = leases.reduce((s, l) => s + (l.rent || 0), 0);
+    const collected=rentSummary(payments.filter(p=>p.due_date?.startsWith(today.slice(0,7)))).paid;
+    const totalRent=rentSummary(payments.filter(p=>p.due_date?.startsWith(today.slice(0,7)))).scheduled;
 
     const prompt = `Today is ${today}. My rental portfolio:
 Tenants: ${leases.map(l => `${l.tenant_name} (${l.property?.split(',')[0]}, $${l.rent}/mo, lease ends ${l.end_date})`).join('; ')}.
-Rent: $${collected.toLocaleString()} collected of $${totalRent.toLocaleString()} expected this month.
-Overdue: ${overduePayments.map(p => `${p.tenant_name} $${p.amount}`).join(', ') || 'none'}.
+Rent: $${collected.toLocaleString()} collected of $${totalRent.toLocaleString()} recorded rent due this month.
+Overdue: ${overduePayments.map(p => `${p.tenant_name} $${rentSummary([p]).overdue}`).join(', ') || 'none'}.
 Leases expiring within 60 days: ${expiring.map(l => `${l.tenant_name} on ${l.end_date}`).join(', ') || 'none'}.
 High-priority maintenance: ${highMaint.map(m => m.issue).join(', ') || 'none'}.
 Give me exactly 3 specific, actionable priorities for today. Number them 1, 2, 3. Be direct and brief — no preamble, no headers, no bullet points other than the numbers.`;
 
     try {
       const result = await callClaude(prompt);
-      if (result) { setDigest(result); localStorage.setItem(cacheKey, result); }
+      if (result) setDigest(result);
     } catch { /* silent fail */ }
     setLoading(false);
   };
@@ -168,7 +164,7 @@ Give me exactly 3 specific, actionable priorities for today. Number them 1, 2, 3
         <div style={{ fontSize: 13, color: T.inkMuted, lineHeight: 1.7 }}>
           {leases.length === 0
             ? 'Add leases and properties to get your daily digest.'
-            : `${leases.length} leases · ${payments.filter(p => p.status === 'overdue').length} overdue · ${maintenance.filter(m => m.status !== 'resolved').length} open issues`}
+            : `${leases.length} leases · ${payments.filter(p=>rentSummary([p]).overdue>0).length} overdue · ${maintenance.filter(m => m.status !== 'resolved').length} open issues`}
         </div>
       )}
     </div>
@@ -189,16 +185,16 @@ function CashFlowChart({ payments, expenses }: { payments: any[]; expenses: any[
   });
 
   payments.forEach(p => {
-    if (p.status !== 'paid' || !p.due_date) return;
+    if (!p.due_date) return;
     const key = p.due_date.slice(0, 7);
     const m = months.find(x => x.key === key);
-    if (m) m.income += (p.amount || 0);
+    if (m) m.income += rentSummary([p]).paid;
   });
   expenses.forEach(e => {
     if (!e.date) return;
     const key = e.date.slice(0, 7);
     const m = months.find(x => x.key === key);
-    if (m) m.expenses += (e.amount || 0);
+    if (m) m.expenses += Number(e.amount || 0);
   });
 
   const netTotal = months.reduce((s, m) => s + m.income - m.expenses, 0);
@@ -223,7 +219,7 @@ function CashFlowChart({ payments, expenses }: { payments: any[]; expenses: any[
   return (
     <div style={{ ...card, height: '100%', boxSizing: 'border-box' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-        <div style={{ fontWeight: 700, fontSize: 14, color: T.navy }}>Cash Flow — Last 6 Months</div>
+        <div><div style={{fontWeight:700,fontSize:14,color:T.navy}}>Rent and expenses — Last 6 Months</div><p style={{fontSize:12,color:T.inkMuted,margin:'4px 0'}}>Confirmed rent is grouped by its due month; expenses by recorded date.</p></div>
         <div style={{ fontSize: 13, fontWeight: 700, color: netTotal >= 0 ? T.greenDark : T.coral }}>
           Net {netTotal >= 0 ? '+' : ''}${netTotal.toLocaleString()}
         </div>
@@ -370,7 +366,7 @@ function NotificationsWidget({ overduePayments, expiringLeases, staleMaint, onNa
   const items = [
     ...overduePayments.map(p => ({
       icon: '⚠', color: T.coral, bg: T.coralLight,
-      msg: `${p.tenant_name} — $${(p.amount || 0).toLocaleString()} overdue`,
+      msg: `${p.tenant_name} — $${rentSummary([p]).overdue.toLocaleString()} overdue`,
       page: 'tenants',
     })),
     ...expiringLeases.map(l => {
@@ -982,20 +978,18 @@ export default function Dashboard({ onNavigate }: { onNavigate: (page: string) =
   // ── Derived data ──
   const now = new Date();
   const thisMonth = now.getMonth(), thisYear = now.getFullYear();
-  const nonArchivedLeases = leases.filter(l => !l.archived);
+  const nonArchivedLeases=leases.filter(l=>!['archived','ended'].includes(tenancyState(l)));
 
-  const totalRent = nonArchivedLeases.reduce((s, l) => s + (l.rent || 0), 0);
-  const collectedThisMonth = payments
-    .filter(p => p.status === 'paid' && (() => { const d = new Date(p.due_date); return d.getMonth() === thisMonth && d.getFullYear() === thisYear; })())
-    .reduce((s, p) => s + (p.amount || 0), 0);
+  const monthRent=rentSummary(payments.filter(p=>p.due_date?.startsWith(localDate(now).slice(0,7))));
+  const collectedThisMonth=monthRent.paid;
   const totalExpenses = expenses
     .filter(e => { const d = new Date(e.date); return d.getMonth() === thisMonth && d.getFullYear() === thisYear; })
-    .reduce((s, e) => s + (e.amount || 0), 0);
+    .reduce((s, e) => s + Number(e.amount || 0), 0);
   const netCashFlow = collectedThisMonth - totalExpenses;
 
-  const overduePayments = payments.filter(p => p.status === 'overdue');
+  const overduePayments = payments.filter(p=>rentSummary([p]).overdue>0);
   const expiringLeases = leases.filter(l => {
-    if (!l.end_date) return false;
+    if(!l.end_date||tenancyState(l)!=='active_fixed')return false;
     const days = Math.ceil((new Date(l.end_date).getTime() - now.getTime()) / 86400000);
     return days > 0 && days <= 60;
   });
@@ -1019,11 +1013,8 @@ export default function Dashboard({ onNavigate }: { onNavigate: (page: string) =
 
   const colGrid = (a: number, b: number) => isMobile ? '1fr' : `${a}fr ${b}fr`;
 
-  const paidThisMonth = payments.filter(p => p.status === 'paid' && (() => { const d = new Date(p.due_date); return d.getMonth() === thisMonth && d.getFullYear() === thisYear; })());
-  const lateThisMonth = overduePayments;
-  const pendingThisMonth = payments.filter(p => p.status === 'pending' && (() => { const d = new Date(p.due_date); return d.getMonth() === thisMonth && d.getFullYear() === thisYear; })());
   const occupiedUnits = nonArchivedLeases.length;
-  const collectionPct = totalRent > 0 ? Math.round(collectedThisMonth / totalRent * 100) : 0;
+  const collectionPct = monthRent.scheduled>0?Math.round(collectedThisMonth/monthRent.scheduled*100):0;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
@@ -1081,7 +1072,7 @@ export default function Dashboard({ onNavigate }: { onNavigate: (page: string) =
                     {[
                       { label: 'Collected', value: '$' + collectedThisMonth.toLocaleString(), color: T.greenDark },
                       { label: 'Expenses', value: '$' + totalExpenses.toLocaleString(), color: T.inkMid },
-                      { label: 'Net Cash Flow', value: (netCashFlow >= 0 ? '+$' : '-$') + Math.abs(netCashFlow).toLocaleString(), color: netCashFlow >= 0 ? T.greenDark : T.coral },
+                      { label: 'Recorded rent less expenses', value: (netCashFlow >= 0 ? '+$' : '-$') + Math.abs(netCashFlow).toLocaleString(), color: netCashFlow >= 0 ? T.greenDark : T.coral },
                     ].map(s => (
                       <div key={s.label} style={{ background: T.bg, borderRadius: T.radiusSm, padding: '12px 16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                         <span style={{ fontSize: 13, color: T.inkMid }}>{s.label}</span>

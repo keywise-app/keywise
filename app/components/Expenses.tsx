@@ -1,6 +1,8 @@
 'use client';
 import { useState, useEffect, useRef } from 'react';
 import { supabase } from '../lib/supabase';
+import {workspaceApi} from '../lib/workspace-api';
+import {uploadLease} from '../lib/lease-upload';
 import { callClaude } from '../lib/claude';
 
 type Expense = {
@@ -43,7 +45,7 @@ export default function Expenses() {
   const [form, setForm] = useState({
     property: '', category: 'Repairs', amount: '',
     date: new Date().toISOString().split('T')[0],
-    description: '', vendor: '', deductible: true,
+    description: '', vendor: '', deductible: false,
   });
 
   useEffect(() => { fetchExpenses(); }, []);
@@ -62,20 +64,8 @@ export default function Expenses() {
     setExtracting(true);
     setExtractError('');
     try {
-      const base64 = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve((reader.result as string).split(',')[1]);
-        reader.onerror = reject;
-        reader.readAsDataURL(file);
-      });
-
-      const res = await fetch('/api/extract-receipt', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ base64, fileType: file.type }),
-      });
-
-      const data = await res.json();
+      const source=await uploadLease(file);
+      const data=await workspaceApi('/api/extract-receipt',{method:'POST',body:JSON.stringify(source)});
 
       if (data.error) {
         setExtractError(data.error);
@@ -87,11 +77,11 @@ export default function Expenses() {
           date: data.date || prev.date,
           category: data.category || 'Repairs',
           vendor: data.vendor || '',
-          deductible: data.deductible !== undefined ? data.deductible : true,
+          deductible: prev.deductible,
         }));
       }
     } catch (err) {
-      setExtractError('Could not read file. Please fill in manually.');
+      setExtractError(err instanceof Error?err.message:'Could not read file. Please fill in manually.');
     }
     setExtracting(false);
   };
@@ -129,7 +119,7 @@ export default function Expenses() {
     } else {
       await fetchExpenses();
       setShowAdd(false);
-      setForm({ property: '', category: 'Repairs', amount: '', date: new Date().toISOString().split('T')[0], description: '', vendor: '', deductible: true });
+      setForm({ property: '', category: 'Repairs', amount: '', date: new Date().toISOString().split('T')[0], description: '', vendor: '', deductible: false });
       setExtractError('');
     }
     setSaving(false);

@@ -1,4 +1,5 @@
 'use client';
+import {rentSummary} from '@/lib/workspace/records';
 import { workspaceApi, workspaceFetch } from '../lib/workspace-api';
 import { useState, useEffect } from 'react';
 import { supabase } from '../lib/supabase';
@@ -101,7 +102,7 @@ export default function Payments() {
   };
 
   const checkOverdue = async () => {
-    await fetch('/api/check-overdue', { method: 'POST' });
+    await workspaceFetch('/api/check-overdue', { method: 'POST' });
   };
 
   const generatePaymentDates = (lease: Lease): { date: string; amount: number }[] => {
@@ -299,9 +300,9 @@ export default function Payments() {
     const d = new Date(p.due_date);
     return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
   });
-  const totalExpected = thisMonth.reduce((s, p) => s + (p.amount || 0), 0);
-  const totalCollected = thisMonth.filter(p => p.status === 'paid').reduce((s, p) => s + (p.amount || 0), 0);
-  const overdue = payments.filter(p => p.status === 'overdue');
+  const monthlyRent=rentSummary(thisMonth);
+  const totalExpected=monthlyRent.scheduled,totalCollected=monthlyRent.paid;
+  const overdue=payments.filter(p=>rentSummary([p]).overdue>0);
   const leasesWithoutSchedules = leases.filter(l => !payments.some(p => p.lease_id === l.id));
 
   const statusStyle = (status: string) => {

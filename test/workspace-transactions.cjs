@@ -22,7 +22,7 @@ const assert=require('node:assert/strict');
  insert into profiles values('${owner}','acct_owner'),('${other}','acct_other');
  insert into properties(id,user_id,address,is_unit) values('${unit}','${owner}','10 Example Ct, Unit A',true),('${foreign}','${other}','10 Example Ct, Unit A',true);
  insert into leases(id,user_id,tenant_user_id,property,status,tenant_name) values('${lease}','${owner}','${tenant}','10 Example Ct, Unit A','active','Sample Tenant');`);
- const migrations=['20261116235959_workflow_legacy_compatibility.sql','20261117000000_landlord_workflows.sql','20261117010000_workspace_payment_safety.sql','20261117020000_workspace_actions.sql','20261117030000_workspace_extraction_limits.sql','20261117040000_atomic_occupied_import.sql','20261117050000_workspace_receipts.sql','20261117060000_workspace_charge_identity.sql','20261117070000_private_import_sources.sql','20261117080000_repair_completion.sql','20261117090000_renewal_versions.sql','20261117100000_tenancy_members.sql','20261117110000_financial_write_guards.sql','20261117120000_workflow_outcomes.sql','20261117130000_exact_refund_amounts.sql','20261117140000_provider_profile_guards.sql','20261118000000_growth_cohorts.sql','20261123000000_batch_lease_onboarding.sql'];
+ const migrations=['20261116235959_workflow_legacy_compatibility.sql','20261117000000_landlord_workflows.sql','20261117010000_workspace_payment_safety.sql','20261117020000_workspace_actions.sql','20261117030000_workspace_extraction_limits.sql','20261117040000_atomic_occupied_import.sql','20261117050000_workspace_receipts.sql','20261117060000_workspace_charge_identity.sql','20261117070000_private_import_sources.sql','20261117080000_repair_completion.sql','20261117090000_renewal_versions.sql','20261117100000_tenancy_members.sql','20261117110000_financial_write_guards.sql','20261117120000_workflow_outcomes.sql','20261117130000_exact_refund_amounts.sql','20261117140000_provider_profile_guards.sql','20261118000000_growth_cohorts.sql','20261123000000_batch_lease_onboarding.sql','20261129000000_workspace_server_permissions.sql'];
  for(const file of migrations) {
   if(file==='20261123000000_batch_lease_onboarding.sql')await db.exec('alter default privileges grant execute on functions to anon,authenticated;');
   await db.exec(readFileSync(`supabase/migrations/${file}`,'utf8'));
@@ -80,6 +80,11 @@ const assert=require('node:assert/strict');
  for(const name of ['workspace_save_import','workspace_commit_import','workspace_save_import_batch','workspace_commit_import_batch']) {
   for(const role of ['anon','authenticated']) equal(await scalar("select has_function_privilege($1,p.oid,'EXECUTE') as result from pg_proc p join pg_namespace n on p.pronamespace=n.oid where n.nspname='public' and p.proname=$2",[role,name]),false,'client roles cannot invoke actor-scoped import routines');
   equal(await scalar("select has_function_privilege('service_role',p.oid,'EXECUTE') as result from pg_proc p join pg_namespace n on p.pronamespace=n.oid where n.nspname='public' and p.proname=$1",[name]),true);
+ }
+ const serverRoutines=(await db.query("select p.oid::text as oid,p.proname from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.prosecdef and left(p.proname,10)='workspace_'")).rows;
+ for(const routine of serverRoutines) {
+  for(const role of ['anon','authenticated'])equal(await scalar("select has_function_privilege($1,$2::oid,'EXECUTE') as result",[role,routine.oid]),false,`${routine.proname} is not a client RPC`);
+  equal(await scalar("select has_function_privilege('service_role',$1::oid,'EXECUTE') as result",[routine.oid]),true,`${routine.proname} remains available to verified server handlers`);
  }
  const payment='66666666-6666-4666-8666-666666666666';
  await rpc('workspace_create_charge',[payment,owner,lease,200000,'2026-11-01','rent','']);

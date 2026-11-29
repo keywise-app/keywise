@@ -1,4 +1,5 @@
 'use client';
+import {workspaceFetch} from '../lib/workspace-api';
 import { useState, useEffect } from 'react';
 import { supabase } from '../lib/supabase';
 import { callClaude } from '../lib/claude';
@@ -215,7 +216,7 @@ export default function Communications() {
 
     if (inboxSendSMS && t.phone) {
       const smsText = await callClaude('Summarize into a short friendly SMS under 300 chars. No headers. End with sender first name (' + (profile?.full_name?.split(' ')[0] || '') + ').\n\n' + inboxReply.reply);
-      const res = await fetch('/api/send-sms', {
+      const res = await workspaceFetch('/api/send-sms', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ to: t.phone, lease_id: t.id, message: smsText }),
@@ -310,7 +311,7 @@ const sendAll = async () => {
       // Generate a short SMS version
       const shortMessage = await callClaude('Summarize this landlord message into a short, friendly SMS text message. Maximum 300 characters. No formal headers or signatures — just the key info conversationally. End with the landlord\'s first name if available (' + (profile?.full_name?.split(' ')[0] || '') + ').\n\nOriginal message:\n' + result);
 
-      const res = await fetch('/api/send-sms', {
+      const res = await workspaceFetch('/api/send-sms', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ to: tenant.phone, lease_id: tenant.id, message: shortMessage }),
@@ -401,7 +402,7 @@ Keep it warm, clear, and under 180 words. No bullet points. Format as a letter.`
     }
     setTransitionMsgs(prev => ({ ...prev, [t.id]: { ...prev[t.id], sending: true, smsStatus: '' } }));
     const smsResult = await callClaude('Summarize this landlord message into a short, friendly SMS. Maximum 300 characters. No formal headers — just the key info conversationally. End with the landlord\'s first name if available (' + (profile?.full_name?.split(' ')[0] || '') + ').\n\nOriginal message:\n' + text);
-    const res = await fetch('/api/send-sms', {
+    const res = await workspaceFetch('/api/send-sms', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ to: t.phone, lease_id: t.id, message: smsResult }),

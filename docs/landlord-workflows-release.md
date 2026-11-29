@@ -71,3 +71,35 @@ these checks. A production build with placeholder provider variables verifies
 compilation only. Live upload/extraction and signed-in browser acceptance still
 require verification. Under-five-minute duplex onboarding remains a target,
 not a measured performance claim.
+
+## Connected workflow foundations (November 28)
+
+- Signup and Settings now open the same reviewed lease-import flow as the lease,
+  tenant and portfolio screens. The legacy arbitrary-URL document processor is
+  retired with an authenticated 410 response. Other documents remain in Documents.
+- Invitations and SMS verify the caller and tenancy role before provider access.
+  Recipients come from stored tenancy/profile records; revoked members cannot send.
+  Invitations cannot be marked sent after a timeout or unconfirmed provider result.
+- Receipt extraction shares the private-file, size/type/page and durable quota
+  checks used by lease extraction. The receipt UI sends an authenticated storage
+  path rather than inline base64. Deductibility remains an owner decision.
+- Dashboard rent figures, payment totals and monthly snapshots use confirmed
+  partial receipts and exclude non-rent/voided charges. These figures attribute
+  receipts to the rent due month; they are not a bank-reconciled cash statement.
+- A server-owned attention endpoint scopes every query to the verified owner and
+  surfaces missing/exhausted schedules, unreviewed tenancy state, saved imports,
+  failed/review payment attempts, repairs, due tasks and expiring documents. Read
+  failures or result caps are shown rather than reported as an empty portfolio.
+
+Apply `20261129000000_workspace_server_permissions.sql` before deployment. It
+revokes browser-role access to SECURITY DEFINER workspace routines while retaining
+service_role access; no user records are changed. Regression checks prohibit live provider calls and
+cover role/recipient isolation, revoked access, delivery uncertainty, private file
+ownership and limits, action priority and partial-rent snapshot totals. Signed-in
+browser checks and real-document acceptance remain separate release validation.
+
+Remaining roadmap: amendments grouped under a tenancy, ongoing rent-schedule
+creation, reconciled payment exception resolution, reliable reminder scheduling,
+combined tenancy timeline, owner CSV/document-bundle exports, then bank/email
+integrations. The attention queue identifies exceptions; it does not resolve them
+or send tenant reminders automatically.

@@ -268,7 +268,7 @@ export default function TenantDashboard({ previewLeaseId }: { previewLeaseId?: s
     const senderName = lease?.tenant_name?.split(' ')[0] || 'Your tenant';
     const promises: Promise<any>[] = [];
     if (landlord?.phone) {
-      promises.push(fetch('/api/send-sms', {
+      promises.push(workspaceFetch('/api/send-sms', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

@@ -12,7 +12,7 @@ import FmvRefineModal, { type FmvContext } from './FmvRefineModal';
 import Inspections from './Inspections';
 
 export default function Tenants({ autoOpenWizard, onWizardOpen }: { autoOpenWizard?: boolean; onWizardOpen?: () => void } = {}) {
-  const [showWizard, setShowWizard] = useState(false);
+  const [showWizard,setShowWizard]=useState(()=>typeof window!=='undefined'&&new URLSearchParams(window.location.search).get('setup')==='1');
   const [leases, setLeases] = useState<any[]>([]);
   const [payments, setPayments] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -395,7 +395,7 @@ Keep it warm, clear, and under 180 words. No bullet points. Format as a letter.`
     }
     setTransitionMsgs(prev => ({ ...prev, [lease.id]: { ...prev[lease.id], sending: true, smsStatus: '' } }));
     const smsResult = await callClaude('Summarize this landlord message into a short, friendly SMS. Maximum 300 characters. No formal headers — just the key info conversationally. End with the landlord\'s first name if available (' + (profile?.full_name?.split(' ')[0] || '') + ').\n\nOriginal message:\n' + text);
-    const res = await fetch('/api/send-sms', {
+    const res = await workspaceFetch('/api/send-sms', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ to: lease.phone, lease_id: lease.id, message: smsResult }),
@@ -582,10 +582,7 @@ Keep it warm, clear, and under 180 words. No bullet points. Format as a letter.`
                     } catch (err: any) {
                       setInviteSending(false);
                       if (err.name === 'AbortError') {
-                        setInviteSuccess(true);
-                        setLeases(leases.map(l => l.id === selected.id ? { ...l, invite_sent: true, invite_sent_at: new Date().toISOString() } : l));
-                        setSelected({ ...selected, invite_sent: true, invite_sent_at: new Date().toISOString() });
-                        setTimeout(() => setInviteSuccess(false), 5000);
+                        alert('Invitation delivery is unconfirmed. Refresh the tenancy record before retrying.');
                       } else {
                         alert('Error sending invite: ' + (err.message || 'Unknown error'));
                       }
@@ -944,7 +941,7 @@ Keep it warm, clear, and under 180 words. No bullet points. Format as a letter.`
                                 }));
                               }
                               if (selected.phone && p.payment_link_url) {
-                                promises.push(fetch('/api/send-sms', {
+                                promises.push(workspaceFetch('/api/send-sms', {
                                   method: 'POST',
                                   headers: { 'Content-Type': 'application/json' },
                                   body: JSON.stringify({
