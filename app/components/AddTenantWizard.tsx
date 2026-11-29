@@ -45,9 +45,14 @@ export default function AddTenantWizard({onClose,onComplete,preselectedUnit,init
    setEntries(old=>old.map(e=>{
     if(e.id!==entry.id)return e;
     const form={...e.form};
-    for(const k of ['tenant_name','email','phone','rent','deposit','start_date','end_date','unit_number'] as const) if(!form[k]&&data[k]!==''&&data[k]!=null)form[k]=String(data[k]);
-    form.address ||= data.property || '';
-    form.building_address ||= data.building_address || '';
+    // Replace prior suggestions on an explicit reread, while retaining owner edits.
+    const suggested=(key:string,value:string)=>value!==''&&e.fields[key]?.value!=null&&String(e.fields[key].value)===value;
+    for(const k of ['tenant_name','email','phone','rent','deposit','start_date','end_date','unit_number'] as const){
+     if(suggested(k,form[k]))form[k]=data[k]!==''&&data[k]!=null?String(data[k]):'';
+     else if(!form[k]&&data[k]!==''&&data[k]!=null)form[k]=String(data[k]);
+    }
+    if(!form.property_id&&(!form.address||suggested('property',form.address)))form.address=data.property||'';
+    if(!form.building_address||suggested('building_address',form.building_address))form.building_address=data.building_address||'';
     if(!form.property_id&&form.address){
      const normalized=(value:string)=>value.trim().replace(/\s+/g,' ').toLowerCase();
      const matches=unitChoices.current.filter(u=>normalized(u.address||'')===normalized(form.address)&&(!form.unit_number||normalized(u.unit_number||'')===normalized(form.unit_number)));
@@ -141,7 +146,7 @@ export default function AddTenantWizard({onClose,onComplete,preselectedUnit,init
    <fieldset disabled={!ready||busy} style={{border:0,padding:0,margin:0,minWidth:0}}>
     {!reviewing&&entries.length>1&&<div className={styles.shared}><label className={styles.field} htmlFor="shared-building">Same building? Apply one address to your new units<input id="shared-building" className={styles.control} placeholder="Street address, city, state and ZIP" value={commonBuilding} onChange={event=>{const address=event.target.value;setEntries(old=>old.map(x=>x.form.property_id?x:{...x,current:false,form:{...x.form,building_address:address,address:address+(x.form.unit_number?`, Unit ${x.form.unit_number}`:'')}}));}}/></label></div>}
     {entries.map((e,index)=><article key={e.id} className={styles.rental}>
-     <div className={styles.rentalHead}><div><h3>{e.form.unit_number?`Unit ${e.form.unit_number}`:`Rental ${index+1}`}</h3>{e.source?.filename&&<p className={styles.caption}>{e.source.filename}</p>}</div>{!reviewing&&<button className={styles.textButton} onClick={()=>void remove(e.id)}>Remove</button>}</div>
+     <div className={styles.rentalHead}><div><h3>{e.form.unit_number?`Unit ${e.form.unit_number}`:`Rental ${index+1}`}</h3>{e.source?.filename&&<p className={styles.caption}>{e.source.filename}</p>}</div>{!reviewing&&<div className={styles.actions}>{e.source&&<button className={styles.textButton} onClick={()=>void readLease(e,e.file)}>Read saved lease</button>}<button className={styles.textButton} onClick={()=>void remove(e.id)}>Remove</button></div>}</div>
      {e.status&&e.status!=='Ready to review'&&<p role="status" className={styles.status}>{e.status}</p>}
      {e.error&&<div role="alert" className={styles.error}>{e.error}{e.retryable!==false&&<div><button className={styles.textButton} onClick={()=>void readLease(e,e.file)}>Retry document</button></div>}</div>}
      {['Uploading…','Reading lease…'].includes(e.status||'')?<div className={styles.grid} aria-hidden="true">{[0,1,2,3].map(n=><div key={n} className={styles.skeleton}/>)}</div>:reviewing&&e.preview?<div className={styles.preview}>

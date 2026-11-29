@@ -194,3 +194,13 @@ repeat-run details and the limits of this one-document comparison. Production
 continues to select Sonnet 4.6; no automatic model/provider switch or billing
 recharge was enabled. Content-free request metrics and an on-demand health probe
 are available; proactive billing alerts remain a separate provider configuration.
+
+
+### Saved source recovery
+
+The review card provides an explicit “Read saved lease” action so a saved or partial
+draft can be re-extracted without uploading another copy. Rereading refreshes prior
+model suggestions while preserving values edited by the owner and existing unit
+identity. Previously suggested values become blank if the new reading is unknown,
+rather than silently keeping an unsupported old suggestion. The existing owner
+review/approval is invalidated by the new reading.
