@@ -19,6 +19,11 @@ Module._load=function(r,p,...args){
 global.fetch=async()=>new Response(JSON.stringify({result:'Test insight'}),{headers:{'Content-Type':'application/json'}});
 (async()=>{
  let checks=0;const equal=(a,b,msg)=>{assert.deepEqual(a,b,msg);checks++;};const rejects=async(p,status)=>{await assert.rejects(p,e=>e instanceof Response&&e.status===status);checks++;};
+ for(const [route,method] of [['send-receipt','POST'],['test-sms','GET']]) {
+  const handler=require('../app/api/'+route+'/route.ts');
+  equal((await handler[method](new Request('https://example.test/api/'+route,{method}))).status,410,'retired endpoints cannot trigger providers even for an authenticated user');
+ }
+ equal(emails.length,0);equal(sms.length,0);
  const {sendLeaseSms}=require('../lib/workspace/sms.ts');
  actor='foreign';await rejects(sendLeaseSms(db,{id:actor},{lease_id:'lease',message:'Hi'}),404);equal(sms.length,0);
  actor='tenant';await rejects(sendLeaseSms(db,{id:actor},{lease_id:'lease',message:'Hi'}),403);equal(sms.length,0);

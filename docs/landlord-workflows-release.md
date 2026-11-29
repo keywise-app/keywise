@@ -103,3 +103,8 @@ creation, reconciled payment exception resolution, reliable reminder scheduling,
 combined tenancy timeline, owner CSV/document-bundle exports, then bank/email
 integrations. The attention queue identifies exceptions; it does not resolve them
 or send tenant reminders automatically.
+
+Legacy outbound diagnostics: `/api/test-sms` and the unused `/api/send-receipt`
+are retired with authentication plus 410 responses. Neither can trigger provider
+calls. No current UI caller uses these routes; payment confirmations continue
+through the existing guarded communication/ledger workflows.

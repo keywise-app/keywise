@@ -1,30 +1,8 @@
-import { NextResponse } from 'next/server';
-
-export async function GET() {
-  const accountSid = process.env.TWILIO_ACCOUNT_SID;
-  const authToken = process.env.TWILIO_AUTH_TOKEN;
-  const from = process.env.TWILIO_PHONE_NUMBER;
-
-  if (!accountSid || !authToken || !from) {
-    return NextResponse.json({ error: 'Twilio not configured', sid: !!accountSid, token: !!authToken, from: !!from });
-  }
-
-  const res = await fetch(
-    `https://api.twilio.com/2010-04-01/Accounts/${accountSid}/Messages.json`,
-    {
-      method: 'POST',
-      headers: {
-        'Authorization': 'Basic ' + Buffer.from(`${accountSid}:${authToken}`).toString('base64'),
-        'Content-Type': 'application/x-www-form-urlencoded',
-      },
-      body: new URLSearchParams({
-        From: from,
-        To: '+17144028559',
-        Body: 'Test SMS from Keywise',
-      }),
-    }
-  );
-
-  const data = await res.json();
-  return NextResponse.json(data);
+import {workspaceAccess,apiError} from '@/lib/workspace/access';
+// Retired diagnostic endpoint: a GET request must never send a real SMS.
+export async function GET(req:Request){
+ try{
+  await workspaceAccess(req);
+  return Response.json({error:'This SMS diagnostic is retired. Use the authenticated tenancy messaging flow.'},{status:410});
+ }catch(error){return apiError(error);}
 }
