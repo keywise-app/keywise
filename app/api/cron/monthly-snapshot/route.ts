@@ -1,3 +1,4 @@
+import {rentSummary,tenancyState} from '@/lib/workspace/records';
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { Resend } from 'resend';
@@ -7,7 +8,7 @@ export const maxDuration = 300;
 
 export async function GET(req: Request) {
   const authHeader = req.headers.get('authorization');
-  if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+  if (!process.env.CRON_SECRET || authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
     return new Response('Unauthorized', { status: 401 });
   }
 
@@ -16,12 +17,13 @@ export async function GET(req: Request) {
     process.env.SUPABASE_SERVICE_ROLE_KEY!
   );
 
-  const { data: landlords } = await supabase
+  const { data: landlords,error:landlordError } = await supabase
     .from('profiles')
     .select('*')
     .eq('role', 'landlord')
     .not('email', 'is', null);
 
+  if(landlordError)return NextResponse.json({error:'Unable to load snapshot recipients.'},{status:503});
   let sent = 0;
   for (const landlord of landlords || []) {
     try {
@@ -50,6 +52,7 @@ export async function sendMonthlySnapshot(landlord: any, supabase: any) {
     supabase.from('expenses').select('*').eq('user_id', landlord.id).gte('date', monthStart).lte('date', monthEnd),
   ]);
 
+  if([paymentsRes,maintenanceRes,leasesRes,expensesRes].some(r=>r.error))throw new Error('Snapshot records could not be loaded completely.');
   const payments = paymentsRes.data || [];
   const maintenance = maintenanceRes.data || [];
   const leases = leasesRes.data || [];
@@ -60,22 +63,20 @@ export async function sendMonthlySnapshot(landlord: any, supabase: any) {
     return;
   }
 
-  const expectedRent = payments.reduce((s: number, p: any) => s + (p.amount || 0), 0);
-  const collectedRent = payments
-    .filter((p: any) => p.status === 'paid')
-    .reduce((s: number, p: any) => s + (p.amount || 0), 0);
-  const overduePayments = payments.filter((p: any) => p.status === 'overdue');
+  const rent=rentSummary(payments);
+  const expectedRent=rent.scheduled,collectedRent=rent.paid;
+  const overduePayments=payments.filter((p:any)=>rentSummary([p]).overdue>0);
   const openMaintenance = maintenance.filter((m: any) => m.status === 'open').length;
   const resolvedMaintenance = maintenance.filter(
     (m: any) => m.status === 'resolved' && m.resolved_date >= monthStart
   ).length;
-  const totalExpenses = expenses.reduce((s: number, e: any) => s + (e.amount || 0), 0);
+  const totalExpenses = expenses.reduce((s: number, e: any) => s + Number(e.amount || 0), 0);
   const collectionRate = expectedRent > 0 ? Math.round((collectedRent / expectedRent) * 100) : 0;
 
   const sixtyDaysOut = new Date(now.getTime() + 60 * 86400000).toISOString().split('T')[0];
   const today = now.toISOString().split('T')[0];
   const upcomingRenewals = leases.filter(
-    (l: any) => l.end_date && l.end_date <= sixtyDaysOut && l.end_date >= today
+    (l:any)=>tenancyState(l,today)==='active_fixed' && l.end_date && l.end_date<=sixtyDaysOut && l.end_date>=today
   );
 
   // AI insight via Claude
@@ -86,7 +87,7 @@ export async function sendMonthlySnapshot(landlord: any, supabase: any) {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        prompt: `Write a 2-sentence personalized monthly insight for a landlord named ${landlord.full_name || 'there'}. Their ${lastMonthStr} stats: $${collectedRent.toLocaleString()} of $${expectedRent.toLocaleString()} rent collected (${collectionRate}%), ${overduePayments.length} overdue payments, ${openMaintenance} open maintenance issues, ${upcomingRenewals.length} leases renewing soon, $${totalExpenses.toLocaleString()} in expenses. Be encouraging but actionable. No bullet points.`,
+        prompt: `Write a 2-sentence personalized monthly insight for a landlord named ${landlord.full_name || 'there'}. Their ${lastMonthStr} rent-due cohort (confirmed receipts against charges due that month): $${collectedRent.toLocaleString()} of $${expectedRent.toLocaleString()} rent collected (${collectionRate}%), ${overduePayments.length} overdue payments, ${openMaintenance} open maintenance issues, ${upcomingRenewals.length} leases renewing soon, $${totalExpenses.toLocaleString()} in expenses. Be encouraging but actionable. No bullet points.`,
       }),
     });
     const aiData = await aiRes.json();
@@ -102,12 +103,13 @@ export async function sendMonthlySnapshot(landlord: any, supabase: any) {
   });
 
   const resend = new Resend(process.env.RESEND_API_KEY);
-  await resend.emails.send({
+  const {error:sendError}=await resend.emails.send({
     from: 'Keywise <noreply@keywise.app>',
     to: landlord.email,
     subject: `Your ${lastMonthStr} snapshot — $${collectedRent.toLocaleString()} collected`,
     html,
   });
+  if(sendError)throw new Error('Snapshot delivery is unconfirmed.');
 
 }
 

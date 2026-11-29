@@ -7,18 +7,19 @@ Module._resolveFilename=function(request,parent,...args){if(request.startsWith('
 process.env.NEXT_PUBLIC_SUPABASE_URL='https://example.supabase.co';process.env.SUPABASE_SERVICE_ROLE_KEY='test-placeholder';process.env.STRIPE_SECRET_KEY='sk_test_placeholder';process.env.RESEND_API_KEY='re_placeholder';
 let network=0;global.fetch=async()=>{network++;throw new Error('A route attempted a network request before authentication');};
 (async()=>{
- const routes=['tenant/charge','tenant/setup-payment','tenant/save-payment-method','mark-payment-paid','stripe/payment-link','stripe/checkout','stripe/subscribe','stripe/connect','send-email','extract-lease','payment-request','workspace/imports','workspace/imports/batch','workspace/visit','workspace/receipts','workspace/renewals','workspace/members','workspace/contractors','maintenance'];
+ const routes=['send-sms','invite-tenant','extract-receipt','process-document','check-overdue','tenant/charge','tenant/setup-payment','tenant/save-payment-method','mark-payment-paid','stripe/payment-link','stripe/checkout','stripe/subscribe','stripe/connect','send-email','extract-lease','payment-request','workspace/imports','workspace/imports/batch','workspace/visit','workspace/receipts','workspace/renewals','workspace/members','workspace/contractors','maintenance'];
  let assertions=0;
  for(const route of routes){
   const handler=require(path.join(root,'app/api',route,'route.ts'));
   const response=await handler.POST(new Request(`https://example.test/api/${route}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({payment_id:'foreign',amount:1,customer_id:'foreign',landlord_stripe_account_id:'foreign',to:'foreign@example.test',fileUrl:'http://169.254.169.254/latest/meta-data'})}));
   assert.equal(response.status,401,`${route} rejects anonymous invocation`);assertions++;
  }
- for(const route of ['cron/process-autopay','cron/apply-renewals','check-renewals']){
+ for(const route of ['cron/process-autopay','cron/apply-renewals','check-renewals','cron/monthly-snapshot']){
   delete process.env.CRON_SECRET;
   const response=await require(path.join(root,'app/api',route,'route.ts')).GET(new Request(`https://example.test/api/${route}`,{headers:{authorization:'Bearer undefined'}}));
   assert.equal(response.status,401);assertions++;
  }
+ const attention=await require(path.join(root,'app/api/workspace/attention/route.ts')).GET(new Request('https://example.test/api/workspace/attention'));assert.equal(attention.status,401);assertions++;
  const exportResponse=await require(path.join(root,'app/api/workspace/export/route.ts')).GET(new Request('https://example.test/api/workspace/export?lease_id=foreign'));assert.equal(exportResponse.status,401);assertions++;
  const growth=await require(path.join(root,'app/api/admin/growth/route.ts')).GET(new Request('https://example.test/api/admin/growth'));assert.equal(growth.status,401);assertions++;
  const metrics=require(path.join(root,'lib/workspace/growth-metrics.ts'));

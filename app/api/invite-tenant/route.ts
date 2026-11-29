@@ -1,41 +1,19 @@
 import { NextResponse } from 'next/server';
-import { createClient } from '@supabase/supabase-js';
+import {workspaceAccess,requireLease,apiError} from '@/lib/workspace/access';
+import {sendLeaseSms} from '@/lib/workspace/sms';
+import {escapeHtml} from '@/lib/workspace/email';
 import { Resend } from 'resend';
-import twilio from 'twilio';
 
 const resend = new Resend(process.env.RESEND_API_KEY);
 
 export async function POST(req: Request) {
-  const authHeader = req.headers.get('authorization');
-  if (!authHeader) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
-
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!serviceKey) {
-    console.error('[invite-tenant] SUPABASE_SERVICE_ROLE_KEY is not set — admin methods will fail');
-  }
-
-  const supabase = createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    serviceKey || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-  );
-
   try {
-    const { lease_id, tenant_email, tenant_name, tenant_phone, sendEmail = true, sendSMS = true } = await req.json();
-    console.error('[invite-tenant] Step 1:', { lease_id, tenant_email, tenant_phone: tenant_phone || 'NONE', sendEmail, sendSMS });
-
-    if (!lease_id || !tenant_email) {
-      return NextResponse.json({ error: 'lease_id and tenant_email are required' }, { status: 400 });
-    }
-
-    // Fetch lease details (rent, property, user_id) and landlord profile in parallel
-    const { data: lease } = await supabase
-      .from('leases')
-      .select('phone, rent, property, user_id')
-      .eq('id', lease_id)
-      .single();
-
+    const {db:supabase,user}=await workspaceAccess(req);
+    const {lease_id,sendEmail=true,sendSMS=true}=await req.json();
+    const lease=await requireLease(supabase,user,lease_id,'write');
+    if(lease.user_id!==user.id)throw new Response('Only the landlord can invite tenants.',{status:403});
+    const tenant_email=lease.email,tenant_name=lease.tenant_name || '';
+    if(typeof tenant_email!=='string'||!tenant_email.trim())throw new Response('Add the tenant email to their tenancy record first.',{status:409});
     const landlordProfile = lease?.user_id
       ? await supabase
           .from('profiles')
@@ -49,7 +27,7 @@ export async function POST(req: Request) {
     const propertyAddress = lease?.property || '';
     const monthlyRent = lease?.rent ? '$' + Number(lease.rent).toLocaleString() + '/mo' : '';
 
-    console.error('[invite-tenant] Step 2: generating magic link for', tenant_email);
+
     const { data, error } = await supabase.auth.admin.generateLink({
       type: 'magiclink',
       email: tenant_email,
@@ -59,12 +37,11 @@ export async function POST(req: Request) {
     });
 
     if (error) {
-      console.error('[invite-tenant] generateLink error:', error.message, error);
-      return NextResponse.json({ error: error.message }, { status: 500 });
+      console.error('[invite-tenant] Invitation link generation failed.');
+      throw new Response('Unable to prepare the tenant invitation. Please retry.',{status:503});
     }
 
     const magicLink = data.properties?.action_link;
-    console.error('[invite-tenant] Step 3: magic link generated, sending email...');
 
     // Send branded email via Resend
     let sentEmail = false;
@@ -86,13 +63,13 @@ export async function POST(req: Request) {
         <!-- Body -->
         <tr>
           <td style="padding:40px 40px 32px;">
-            <p style="margin:0 0 8px;font-size:16px;color:#6b7280;">Hi${tenant_name ? ' ' + tenant_name : ''},</p>
+            <p style="margin:0 0 8px;font-size:16px;color:#6b7280;">Hi${tenant_name ? ' ' + escapeHtml(tenant_name) : ''},</p>
             <h1 style="margin:0 0 24px;font-size:24px;font-weight:700;color:#0f2942;line-height:1.3;">
-              ${landlordName} invited you to manage your lease online
+              ${escapeHtml(landlordName)} invited you to manage your lease online
             </h1>
             ${propertyAddress ? `<div style="background:#f4f6f9;border-radius:8px;padding:16px 20px;margin-bottom:24px;">
               <div style="font-size:12px;color:#6b7280;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:4px;">Property</div>
-              <div style="font-size:15px;color:#0f2942;font-weight:600;">${propertyAddress}</div>
+              <div style="font-size:15px;color:#0f2942;font-weight:600;">${escapeHtml(propertyAddress)}</div>
               ${monthlyRent ? `<div style="font-size:14px;color:#5fb3b3;margin-top:2px;">${monthlyRent}</div>` : ''}
             </div>` : ''}
             <p style="margin:0 0 28px;font-size:15px;color:#4b5563;line-height:1.6;">
@@ -130,16 +107,16 @@ export async function POST(req: Request) {
         const { error: emailError } = await resend.emails.send({
           from: 'Keywise <noreply@keywise.app>',
           to: tenant_email,
-          subject: `${landlordName} invited you to pay rent on Keywise`,
+          subject: `${escapeHtml(landlordName)} invited you to pay rent on Keywise`,
           html,
         });
         if (emailError) {
-          console.error('[invite-tenant] Resend error:', emailError);
+          console.error('[invite-tenant] Provider did not confirm acceptance.');
         } else {
           sentEmail = true;
         }
       } catch (emailErr: any) {
-        console.error('[invite-tenant] Email send failed:', emailErr.message);
+        console.error('[invite-tenant] Invitation delivery is unconfirmed.');
       }
     }
 
@@ -147,39 +124,13 @@ export async function POST(req: Request) {
     let sentSms = false;
     let sentToPhone: string | null = null;
 
-    const formatPhone = (phone: string | null | undefined): string | null => {
-      if (!phone) return null;
-      const digits = phone.replace(/\D/g, '');
-      if (digits.length === 10) return '+1' + digits;
-      if (digits.length === 11 && digits.startsWith('1')) return '+' + digits;
-      if (phone.startsWith('+')) return phone;
-      return digits.length > 0 ? '+1' + digits : null;
-    };
-
-    const formattedPhone = formatPhone(lease?.phone) || formatPhone(tenant_phone);
-    console.error('[invite-tenant] Step 4: SMS — lease.phone:', lease?.phone, '| tenant_phone:', tenant_phone, '| formatted:', formattedPhone || 'NONE');
-
-    if (formattedPhone && magicLink && sendSMS) {
-      const smsBody = `Hi ${tenant_name || 'there'}! ${landlordName} invited you to Keywise to manage your lease and pay rent online. Tap here to get started: ${magicLink}`;
-      const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://keywise.app';
-
+    if(lease.phone && magicLink && sendSMS) {
       try {
-        console.error('[invite-tenant] Sending SMS to:', formattedPhone);
-        const smsRes = await fetch(`${baseUrl}/api/send-sms`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ to: formattedPhone, lease_id, message: smsBody }),
-        });
-        const smsResult = await smsRes.json();
-        console.error('[invite-tenant] SMS response:', smsRes.status, JSON.stringify(smsResult));
-        if (smsRes.ok && smsResult.success) {
-          sentSms = true;
-          sentToPhone = formattedPhone;
-        }
-      } catch (smsErr: any) {
-        console.error('[invite-tenant] SMS failed:', smsErr.message);
-      }
+        const result=await sendLeaseSms(supabase,user,{lease_id,to_role:'tenant',message:`Hi ${tenant_name || 'there'}! ${landlordName} invited you to Keywise. ${magicLink}`});
+        sentSms=result.success;sentToPhone=result.phone;
+      }catch { /* Email may still have been accepted; no consent bypass for invitations. */ }
     }
+    if(!sentEmail && !sentSms)throw new Response('Invitation delivery is unconfirmed. Check the email address and SMS consent before retrying.',{status:503});
 
     // Mark the lease as invited
     const { error: updateError } = await supabase
@@ -191,19 +142,19 @@ export async function POST(req: Request) {
       .eq('id', lease_id);
 
     if (updateError) {
-      console.error('[invite-tenant] lease update error:', updateError.message);
+      throw new Response('Invitation was accepted by the provider; its saved status is unconfirmed. Refresh before retrying.',{status:503});
     }
 
-    console.error('[invite-tenant] Step 5: DONE — email:', sentEmail, '| sms:', sentSms, '| phone:', sentToPhone);
+
     return NextResponse.json({
       success: true,
       magic_link: magicLink,
+      status: 'provider_accepted',
       sent_email: sentEmail,
       sent_sms: sentSms,
       phone: sentToPhone,
     });
   } catch (err: any) {
-    console.error('[invite-tenant] Unexpected error:', err);
-    return NextResponse.json({ error: err.message || 'Failed to generate invite link.' }, { status: 500 });
+    return apiError(err);
   }
 }

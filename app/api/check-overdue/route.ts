@@ -1,18 +1,11 @@
-import { NextResponse } from 'next/server';
-import { createClient } from '@supabase/supabase-js';
-
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-);
-
-export async function POST() {
-  const today = new Date().toISOString().split('T')[0];
-  const { error } = await supabase
-    .from('payments')
-    .update({ status: 'overdue' })
-    .eq('status', 'pending')
-    .lt('due_date', today);
-  if (error) return NextResponse.json({ error: error.message });
-  return NextResponse.json({ success: true });
+import {workspaceAccess,apiError} from '@/lib/workspace/access';
+// Overdue display is derived from dates and remaining confirmed balance.
+// This compatibility endpoint updates only this authenticated owner's records.
+export async function POST(req:Request){
+ try{
+  const {db,user}=await workspaceAccess(req);
+  const {error}=await db.from('payments').update({status:'overdue'}).eq('user_id',user.id).eq('status','pending').lt('due_date',new Date().toISOString().slice(0,10));
+  if(error)throw new Response('Unable to refresh payment status.',{status:503});
+  return Response.json({success:true});
+ }catch(error){return apiError(error);}
 }

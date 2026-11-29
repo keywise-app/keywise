@@ -2,11 +2,11 @@ import {supabase} from './supabase';
 import {workspaceApi} from './workspace-api';
 
 export function leaseFileType(file: Pick<File,'name'|'type'|'size'>) {
- if(file.size>10*1024*1024) throw new Error('Use a lease under 10 MB.');
+ if(file.size>10*1024*1024) throw new Error('Use a document under 10 MB.');
  const types:Record<string,string>={pdf:'application/pdf',jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp'};
  const inferred=types[file.name.split('.').pop()?.toLowerCase() || ''];
  const type=file.type && file.type!=='application/octet-stream'?file.type:inferred;
- if(!Object.values(types).includes(type)) throw new Error('Use a PDF, JPEG, PNG or WebP lease.');
+ if(!Object.values(types).includes(type)) throw new Error('Use a PDF, JPEG, PNG or WebP document.');
  return type;
 }
 export async function uploadLease(file:File) {
