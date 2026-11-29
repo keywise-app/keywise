@@ -1,0 +1,34 @@
+// Real schedule routes with isolated database doubles; no provider or live data.
+const ts=require('typescript'),fs=require('node:fs'),path=require('node:path'),Module=require('node:module'),assert=require('node:assert/strict');
+const root=path.resolve(__dirname,'..');
+require.extensions['.ts']=(m,f)=>m._compile(ts.transpileModule(fs.readFileSync(f,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText,f);
+const resolve=Module._resolveFilename;Module._resolveFilename=function(r,p,...a){if(r.startsWith('@/'))r=path.join(root,r.slice(2));return resolve.call(this,r,p,...a);};
+const owner='11111111-1111-4111-8111-111111111111',tenant='22222222-2222-4222-8222-222222222222',leaseId='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',approval='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+let actor=owner,calls=[],rpcError=null,readFailure=false;
+const lease={id:leaseId,user_id:owner,tenant_user_id:tenant,property_id:'unit',payment_day:31};
+const db={rpc:async(name,args)=>{calls.push({name,args});return {data:rpcError?null:{committed:!!args.p_digest},error:rpcError};},from(table){const q={select(){return q},eq(){return q},order(){return q},limit(){return q},maybeSingle:async()=>({data:table==='leases'?lease:table==='properties'?{timezone:'America/Los_Angeles'}:null,error:null}),then(ok,bad){return Promise.resolve({data:[],error:readFailure?new Error('private database detail'):null}).then(ok,bad)}};return q;}};
+const load=Module._load;Module._load=function(r,p,...a){const value=load.call(this,r,p,...a);if(r==='@/lib/workspace/access')return {...value,workspaceAccess:async()=>({db,user:{id:actor}})};return value;};
+global.fetch=async()=>{throw new Error('No network allowed');};
+(async()=>{
+ let checks=0;const equal=(a,b,msg)=>{assert.deepEqual(a,b,msg);checks++};
+ const {nextMonthlyDue}=require('../lib/workspace/schedules.ts');
+ equal(nextMonthlyDue('2028-01-15',null,31),'2028-01-31');
+ equal(nextMonthlyDue('2028-02-01','2028-02-29',31),'2028-03-31','extension restores original due day');
+ equal(nextMonthlyDue('2028-02-01','2028-01-31',31),'2028-02-29');
+ equal(nextMonthlyDue('2028-02-01',null,1,'2032-06-20'),'2032-07-01','future occupancy starts after confirmed start');
+ equal(nextMonthlyDue('2028-02-02',null,null),'2028-03-01');
+ const routes=require('../app/api/workspace/schedules/route.ts');
+ const req=body=>new Request('https://example.test/api/workspace/schedules',{method:'POST',body:JSON.stringify({id:approval,lease_id:leaseId,first_due:'2096-01-31',count:3,reminder:true,operation:'preview',actor:'foreign',...body})});
+ for(const body of [{count:13},{count:0},{first_due:'2096-02-31'},{reminder:'yes'},{id:'bad'},{operation:'approve'},{operation:'delete'}])equal((await routes.POST(req(body))).status,400);
+ equal(calls.length,0,'invalid requests never enter privileged schedule function');
+ equal((await routes.POST(req({digest:'attacker'}))).status,200);
+ equal(calls.at(-1).args.p_actor,owner,'actor comes from verified session');equal(calls.at(-1).args.p_digest,null,'preview cannot mutate');
+ const digest='a'.repeat(32);equal((await routes.POST(req({operation:'approve',digest}))).status,200);equal(calls.at(-1).args.p_digest,digest);
+ rpcError={message:'Terms or ledger changed; preview the schedule again'};
+ let response=await routes.POST(req({operation:'approve',digest}));equal(response.status,409);equal((await response.json()).error,rpcError.message);
+ rpcError={message:'secret internal database failure'};response=await routes.POST(req({}));equal((await response.json()).error.includes('secret'),false);rpcError=null;
+ actor=tenant;equal((await routes.GET(new Request('https://example.test/api/workspace/schedules?lease_id='+leaseId))).status,404,'tenants cannot load owner schedule setup');
+ actor=owner;equal((await routes.GET(new Request('https://example.test/api/workspace/schedules?lease_id='+leaseId))).status,200);
+ readFailure=true;equal((await routes.GET(new Request('https://example.test/api/workspace/schedules?lease_id='+leaseId))).status,503,'failed reads cannot suggest an empty ledger');
+ console.log(`Rent schedule routes: ${checks} assertions passed (owner scope, validation, suggested dates and reviewed approval).`);
+})().catch(e=>{console.error(e);process.exitCode=1;});

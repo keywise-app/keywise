@@ -108,3 +108,32 @@ Legacy outbound diagnostics: `/api/test-sms` and the unused `/api/send-receipt`
 are retired with authentication plus 410 responses. Neither can trigger provider
 calls. No current UI caller uses these routes; payment confirmations continue
 through the existing guarded communication/ledger workflows.
+
+
+## Reviewed ongoing rent schedules (November 29)
+
+Payments and the tenancy payment tab now use one server-owned monthly schedule
+preview and approval. Suggested dates extend the last recorded rent date and
+respect the stored due-day anchor; they remain editable owner-reviewed suggestions.
+Each approval covers at most twelve months, preserves cents and existing charges,
+clamps month-end dates, and respects confirmed fixed terms. Conflicting rent in
+any reviewed month or an upcoming executed renewal blocks approval. A changed
+ledger or tenancy invalidates the preview. New charges and an optional owner
+review task commit together; retries replay the exact result without duplicates.
+No money is collected and no tenant message is sent by schedule approval.
+
+The optional reminder is an in-app owner task, due thirty days before the final
+reviewed charge (or today when sooner). It appears in Tasks and the attention
+queue. Automated email/SMS reminders and payment exception resolution remain
+separate roadmap work. Existing repair, receipt and provider event flows are
+unchanged. The old client schedule loop, silent per-row failures, rounded whole
+dollars and implicit late-fee defaults are removed.
+
+Apply `20261130000000_reviewed_rent_schedules.sql` before deploying this source.
+The additive migration creates a private approval log and server-only RPC; it
+also guards newly inserted/reactivated rent dates across writers. Existing
+history is not rewritten. Disposable database tests cover rollback, retries,
+month-end/leap dates, stale approvals, partial-receipt preservation, conflicts,
+fixed-term bounds, renewal conflicts and server-only privileges. Provider calls
+are prohibited in schedule tests. Real-account browser acceptance is still
+required to measure usability and time savings.

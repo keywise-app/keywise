@@ -7,7 +7,7 @@ Module._resolveFilename=function(request,parent,...args){if(request.startsWith('
 process.env.NEXT_PUBLIC_SUPABASE_URL='https://example.supabase.co';process.env.SUPABASE_SERVICE_ROLE_KEY='test-placeholder';process.env.STRIPE_SECRET_KEY='sk_test_placeholder';process.env.RESEND_API_KEY='re_placeholder';
 let network=0;global.fetch=async()=>{network++;throw new Error('A route attempted a network request before authentication');};
 (async()=>{
- const routes=['send-receipt','send-sms','invite-tenant','extract-receipt','process-document','check-overdue','tenant/charge','tenant/setup-payment','tenant/save-payment-method','mark-payment-paid','stripe/payment-link','stripe/checkout','stripe/subscribe','stripe/connect','send-email','extract-lease','payment-request','workspace/imports','workspace/imports/batch','workspace/visit','workspace/receipts','workspace/renewals','workspace/members','workspace/contractors','maintenance'];
+ const routes=['send-receipt','send-sms','invite-tenant','extract-receipt','process-document','check-overdue','tenant/charge','tenant/setup-payment','tenant/save-payment-method','mark-payment-paid','stripe/payment-link','stripe/checkout','stripe/subscribe','stripe/connect','send-email','extract-lease','payment-request','workspace/imports','workspace/imports/batch','workspace/visit','workspace/receipts','workspace/schedules','workspace/renewals','workspace/members','workspace/contractors','maintenance'];
  let assertions=0;
  for(const route of routes){
   const handler=require(path.join(root,'app/api',route,'route.ts'));
@@ -20,6 +20,7 @@ let network=0;global.fetch=async()=>{network++;throw new Error('A route attempte
   assert.equal(response.status,401);assertions++;
  }
  const smsDiagnostic=await require(path.join(root,'app/api/test-sms/route.ts')).GET(new Request('https://example.test/api/test-sms'));assert.equal(smsDiagnostic.status,401);assertions++;
+ const scheduleGet=await require(path.join(root,'app/api/workspace/schedules/route.ts')).GET(new Request('https://example.test/api/workspace/schedules?lease_id=foreign'));assert.equal(scheduleGet.status,401);assertions++;
  const attention=await require(path.join(root,'app/api/workspace/attention/route.ts')).GET(new Request('https://example.test/api/workspace/attention'));assert.equal(attention.status,401);assertions++;
  const exportResponse=await require(path.join(root,'app/api/workspace/export/route.ts')).GET(new Request('https://example.test/api/workspace/export?lease_id=foreign'));assert.equal(exportResponse.status,401);assertions++;
  const growth=await require(path.join(root,'app/api/admin/growth/route.ts')).GET(new Request('https://example.test/api/admin/growth'));assert.equal(growth.status,401);assertions++;

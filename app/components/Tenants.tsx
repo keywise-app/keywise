@@ -1,4 +1,5 @@
 'use client';
+import RentSchedule from './workspace/RentSchedule';
 import TenancyAccess from './workspace/TenancyAccess';
 import WizardRenewal from './WizardRenewal';
 import { workspaceApi, workspaceFetch } from '../lib/workspace-api';
@@ -860,6 +861,7 @@ Keep it warm, clear, and under 180 words. No bullet points. Format as a letter.`
             {/* PAYMENTS */}
             {tab === 'payments' && (
               <div>
+                <RentSchedule key={selected.id} leaseId={selected.id} onSaved={()=>void fetchAll()} />
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                     <div style={{ fontSize: 13, fontWeight: 600, color: T.navy }}>Payment History</div>
@@ -885,7 +887,7 @@ Keep it warm, clear, and under 180 words. No bullet points. Format as a letter.`
 
                 {tenantPayments.length === 0 && (
                   <div style={{ textAlign: 'center', padding: 40, color: T.inkMuted, fontSize: 13 }}>
-                    No payment records yet. Use "+ Payment Request" to create one.
+                    No payment records yet. Review a rent schedule above, or add a separate payment request.
                   </div>
                 )}
 
