@@ -1,3 +1,4 @@
+export function normalizeUnitLabel(value:string){return value.trim().replace(/^(?:unit|apt\.?|apartment|suite|ste\.?)\s+(?=\S)/i,'').replace(/^#\s*(?=\S)/,'');}
 export const extractionKeys = ['tenant_name','email','phone','property','building_address','unit_number','rent','deposit','start_date','end_date','property_type','beds','baths','sqft','pets','parking','laundry','utilities_included','payment_day','payment_frequency','late_fee_percent','late_fee_fixed','late_fee_type','late_fee_days','late_fee_clause','landlord_name'] as const;
 const numeric = new Set(['rent','deposit','beds','baths','sqft','payment_day','late_fee_percent','late_fee_fixed','late_fee_days']);
 export function normalizeExtraction(raw: unknown, pageCount?:number) {
@@ -7,6 +8,7 @@ export function normalizeExtraction(raw: unknown, pageCount?:number) {
   const candidate = (raw as any)[key];
   const object = candidate && typeof candidate==='object' && !Array.isArray(candidate) ? candidate : null;
   let value = object?.value;
+  if(key==='unit_number'&&typeof value==='string')value=normalizeUnitLabel(value);
   if(numeric.has(key)&&typeof value==='string'){
    const text=value.trim();
    if(/^(?:\$\s*)?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$/.test(text))value=text.replace(/^\$\s*/,'').replaceAll(',','');

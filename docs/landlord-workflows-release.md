@@ -183,3 +183,14 @@ The extraction prompt distinguishes signatures from term dates, move-in totals
 from recurring rent/deposit, and tenant contacts from owner/broker contacts.
 The reader has a 100-second request budget within a 120-second server limit.
 Unknown/conflicting facts remain unverified owner-reviewed suggestions.
+
+### Follow-up: credits restored and live comparison completed
+
+A one-output-token health probe succeeded after credits were restored. The actual
+35-page PDF was then sent to the current Sonnet model and Haiku 5.5 using the shared
+request builder. Both pass the ten reviewed facts/contact checks after normalizing
+unit-label prefixes. See `lease-reader-evaluation.md` for timing, usage-based costs,
+repeat-run details and the limits of this one-document comparison. Production
+continues to select Sonnet 4.6; no automatic model/provider switch or billing
+recharge was enabled. Content-free request metrics and an on-demand health probe
+are available; proactive billing alerts remain a separate provider configuration.
