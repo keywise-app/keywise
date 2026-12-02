@@ -138,6 +138,7 @@ export default function Portfolio() {
   const [wizardUnit, setWizardUnit] = useState<Unit | null>(null);
   const [showAddBuilding, setShowAddBuilding] = useState(false);
   const [showAddUnit, setShowAddUnit] = useState(false);
+  const [unitIntake, setUnitIntake] = useState(false);
   const [editingBuilding, setEditingBuilding] = useState<Building | null>(null);
   const [editingUnit, setEditingUnit] = useState<Unit | null>(null);
   const [saving, setSaving] = useState(false);
@@ -477,10 +478,10 @@ export default function Portfolio() {
           {buildings.length} building{buildings.length !== 1 ? 's' : ''} · {units.length} unit{units.length !== 1 ? 's' : ''}
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
-          {buildings.length > 0 && (
+          {(
             <button onClick={() => {
               if (plan && !plan.canAddUnit) { setShowUpgrade('unit'); return; }
-              setUnitForm({ ...emptyUnit, building_id: buildings[0].id }); setEditingUnit(null); setShowAddUnit(true);
+              setUnitForm({ ...emptyUnit, building_id: buildings[0]?.id || '' }); setEditingUnit(null); setWizardUnit(null); setUnitIntake(true); setShowWizard(true);
             }} style={{ ...btn.ghost, fontSize: 12, padding: '7px 14px' }}>
               + Add Unit
             </button>
@@ -602,7 +603,7 @@ export default function Portfolio() {
                   </div>
                   <button onClick={() => {
                     if (plan && !plan.canAddUnit) { setShowUpgrade('unit'); return; }
-                    setUnitForm({ ...emptyUnit, building_id: building.id }); setEditingUnit(null); setShowAddUnit(true);
+                    setUnitForm({ ...emptyUnit, building_id: building.id }); setEditingUnit(null); setWizardUnit(null); setUnitIntake(true); setShowWizard(true);
                   }} style={{ ...btn.ghost, fontSize: 11, padding: '5px 12px' }}>
                     + Add Unit
                   </button>
@@ -1057,9 +1058,10 @@ export default function Portfolio() {
       {showWizard && (
         <AddTenantWizard
           preselectedUnit={wizardUnit}
-          onManualBuilding={!wizardUnit?()=>{setShowWizard(false);setBuildingForm(emptyBuilding);setEditingBuilding(null);setShowAddBuilding(true);}:undefined}
-          onComplete={() => { setShowWizard(false); setWizardUnit(null); fetchAll(); }}
-          onClose={() => { setShowWizard(false); setWizardUnit(null); }}
+          onManualBuilding={!wizardUnit&&!unitIntake?()=>{setShowWizard(false);setBuildingForm(emptyBuilding);setEditingBuilding(null);setShowAddBuilding(true);}:undefined}
+          onManualUnit={unitIntake && buildings.length > 0 ? () => { setShowWizard(false); setUnitIntake(false); setShowAddUnit(true); } : undefined}
+          onComplete={() => { setShowWizard(false); setUnitIntake(false); setWizardUnit(null); fetchAll(); }}
+          onClose={() => { setShowWizard(false); setUnitIntake(false); setWizardUnit(null); }}
         />
       )}
 
