@@ -8,7 +8,7 @@
     "start": "next start",
     "benchmark:lease": "node scripts/benchmark-lease-reader.cjs",
     "cache:bust": "bash scripts/bust-cache.sh",
-    "test:workspace": "bash scripts/test-workspace.sh && node test/workspace-routes.cjs && node test/workspace-transactions.cjs && node test/lease-onboarding.cjs && node test/workflow-foundations.cjs && node test/rent-schedules.cjs && node test/lease-intake-ui.cjs && node test/lease-reader.cjs && node test/lease-evaluation.cjs"
+    "test:workspace": "bash scripts/test-workspace.sh && node test/workspace-routes.cjs && node test/workspace-transactions.cjs && node test/lease-onboarding.cjs && node test/workflow-foundations.cjs && node test/rent-schedules.cjs && node test/lease-intake-ui.cjs && node test/lease-reader.cjs && node test/lease-evaluation.cjs && node test/pdf-runtime.cjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.80.0",

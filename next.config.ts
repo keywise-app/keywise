@@ -8,7 +8,23 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
-  serverExternalPackages: ['pdfkit', 'pdf-parse'],
+  serverExternalPackages: ['pdfkit', 'pdf-parse', 'pdfjs-dist', '@napi-rs/canvas'],
+  // PDF.js loads its worker and native canvas using dynamic runtime paths that
+  // Next's static tracer cannot discover through pdf-parse's ESM entry point.
+  outputFileTracingIncludes: {
+    '/api/extract-lease': [
+      'node_modules/pdfjs-dist/legacy/build/*.mjs',
+      'node_modules/pdfjs-dist/package.json',
+      'node_modules/@napi-rs/canvas/**/*',
+      'node_modules/@napi-rs/canvas-linux-*/**/*',
+    ],
+    '/api/extract-receipt': [
+      'node_modules/pdfjs-dist/legacy/build/*.mjs',
+      'node_modules/pdfjs-dist/package.json',
+      'node_modules/@napi-rs/canvas/**/*',
+      'node_modules/@napi-rs/canvas-linux-*/**/*',
+    ],
+  },
   experimental: {
     serverActions: {
       bodySizeLimit: '20mb',
