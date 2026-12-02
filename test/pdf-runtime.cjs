@@ -22,7 +22,7 @@ const {readPrivateSource}=require('../lib/workspace/source.ts');
   const traceFile=path.join(root,'.next/server/app/api/extract-lease/route.js.nft.json'),trace=JSON.parse(fs.readFileSync(traceFile,'utf8'));
   const temp=fs.mkdtempSync(path.join(os.tmpdir(),'keywise-pdf-trace-'));
   try{
-   for(const relative of trace.files){const source=path.resolve(path.dirname(traceFile),relative),target=path.join(temp,path.relative(root,source));assert.ok(!path.relative(root,source).startsWith('..'),'trace must stay in project');fs.mkdirSync(path.dirname(target),{recursive:true});fs.copyFileSync(source,target);}
+   for(const relative of trace.files){const source=path.resolve(path.dirname(traceFile),relative),target=path.join(temp,path.relative(root,source));assert.ok(!path.relative(root,source).startsWith('..'),'trace must stay in project');fs.mkdirSync(path.dirname(target),{recursive:true});if(fs.lstatSync(source).isSymbolicLink())fs.symlinkSync(fs.readlinkSync(source),target);else fs.copyFileSync(source,target);}
    fs.writeFileSync(path.join(temp,'fixture.pdf'),forty);
    const child="import('pdf-parse').then(async({PDFParse})=>{const p=new PDFParse({data:require('fs').readFileSync('fixture.pdf')});try{if((await p.getInfo()).total!==40)process.exitCode=2}finally{await p.destroy()}}).catch(e=>{console.error(e);process.exitCode=1})";
    const run=spawnSync(process.execPath,['-e',child],{cwd:temp,env:{PATH:process.env.PATH},encoding:'utf8'});
