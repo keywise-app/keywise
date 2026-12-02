@@ -3,6 +3,26 @@
 Production remains `claude-sonnet-4-6`. No provider/model switch is automatic.
 OpenAI testing is deferred pending separately authorized credential setup.
 
+## Serverless PDF acceptance
+
+A signed-in production trial on 2026-12-01 reproduced a saved-lease read failure
+before the provider request. Runtime errors identified `DOMMatrix is not defined`
+while importing PDF.js through `pdf-parse`. The local benchmark had the native
+dependencies installed, so its success did not prove the deployed validator worked.
+
+Next's deployment tracing now explicitly includes PDF.js's runtime worker and
+native canvas support for both lease and receipt extraction. The original parser
+is retained, including support for signed PDFs that restrict editing but open
+without a password. Ownership, size, page limits and quota checks are unchanged.
+
+`node test/pdf-runtime.cjs` exercises real PDFs, the page limit, unreadable and
+password-protected documents, and quota ordering without a provider. After a
+production build, `node test/pdf-runtime.cjs --trace` also copies only Next's
+extraction-route deployment assets to a temporary isolated directory and runs
+PDF parsing through the same ESM entry point there. Signed-in production
+acceptance must still be repeated after deployment; a successful local test is
+not that acceptance.
+
 Run `npm run benchmark:lease -- --pdf /private/lease.pdf --expected /private/expected.json`
 for a dry run. Add `--live` to explicitly send the document to Anthropic. The
 standard comparison makes at most two requests: current Sonnet and Haiku 5.5.
