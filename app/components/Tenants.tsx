@@ -1,4 +1,5 @@
 'use client';
+import {lateFeeLabel} from '../../lib/workspace/lease-terms';
 import RentSchedule from './workspace/RentSchedule';
 import TenancyAccess from './workspace/TenancyAccess';
 import WizardRenewal from './WizardRenewal';
@@ -123,8 +124,8 @@ export default function Tenants({ autoOpenWizard, onWizardOpen }: { autoOpenWiza
       status: selected.status || 'active',
       payment_day: selected.payment_day || 1,
       payment_frequency: selected.payment_frequency || 'monthly',
-      late_fee_percent: selected.late_fee_percent || '',
-      late_fee_days: selected.late_fee_days || '',
+      late_fee_percent: selected.late_fee_percent ?? '',
+      late_fee_days: selected.late_fee_days ?? '',
       late_fee_type: selected.late_fee_type || 'percent',
       lease_terms_raw: selected.lease_terms_raw || '',
     });
@@ -146,8 +147,8 @@ export default function Tenants({ autoOpenWizard, onWizardOpen }: { autoOpenWiza
       status: editForm.status,
       payment_day: +editForm.payment_day || 1,
       payment_frequency: editForm.payment_frequency || 'monthly',
-      late_fee_percent: +editForm.late_fee_percent || 0,
-      late_fee_days: +editForm.late_fee_days || 3,
+      late_fee_percent: editForm.late_fee_percent === '' ? null : Number(editForm.late_fee_percent),
+      late_fee_days: editForm.late_fee_days === '' ? null : Number(editForm.late_fee_days),
       late_fee_type: editForm.late_fee_type || 'percent',
       lease_terms_raw: editForm.lease_terms_raw || '',
     }).eq('id', selected.id);
@@ -325,9 +326,8 @@ export default function Tenants({ autoOpenWizard, onWizardOpen }: { autoOpenWiza
     const today = new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
     const endDate = selected.end_date ? new Date(selected.end_date) : null;
     const daysUntilEnd = endDate ? Math.ceil((endDate.getTime() - new Date().getTime()) / 86400000) : null;
-    const lateFeeLine = selected.late_fee_percent
-      ? 'Late fee per lease: ' + (selected.late_fee_type === 'fixed' ? '$' + selected.late_fee_percent : selected.late_fee_percent + '%') + ' after ' + (selected.late_fee_days || 3) + ' days.'
-      : '';
+    const feeLabel = lateFeeLabel(selected);
+    const lateFeeLine = !['Not reviewed','None recorded'].includes(feeLabel) ? 'Recorded late fee: ' + feeLabel + '.' : '';
     const toneInstr = tone === 'friendly' ? 'Use a warm, friendly, conversational tone.' : tone === 'firm' ? 'Use a firm, direct, no-nonsense tone.' : 'Use a professional, courteous tone.';
     const sig = profile?.full_name ? '\n\nSign off as: ' + profile.full_name + (profile?.company ? ', ' + profile.company : '') + (profile?.phone ? '\n' + profile.phone : '') + (profile?.email ? '\n' + profile.email : '') : '';
     const fieldsInfo = Object.entries(templateFields).filter(([,v]) => v).map(([k,v]) => `${k.replace(/_/g, ' ')}: ${v}`).join(', ');
@@ -714,7 +714,7 @@ Keep it warm, clear, and under 180 words. No bullet points. Format as a letter.`
                     { label: 'Security Deposit', value: '$' + (selected.deposit || 0).toLocaleString() },
                     { label: 'Payment Due', value: selected.payment_day ? (selected.payment_day + (selected.payment_day === 1 ? 'st' : selected.payment_day === 2 ? 'nd' : selected.payment_day === 3 ? 'rd' : 'th') + ' of month') : '1st of month' },
                     { label: 'Frequency', value: selected.payment_frequency || 'Monthly' },
-                    { label: 'Late Fee', value: selected.late_fee_percent ? (selected.late_fee_type === 'fixed' ? '$' + selected.late_fee_percent : selected.late_fee_percent + '%') + ' after ' + (selected.late_fee_days || 3) + ' days' : '—' },
+                    { label: 'Late Fee', value: lateFeeLabel(selected) },
                     { label: 'Status', value: selected.status || 'active' },
                   ].map(item => (
                     <div key={item.label} style={{ background: T.bg, borderRadius: T.radiusSm, padding: '12px 14px' }}>

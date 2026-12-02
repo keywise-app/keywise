@@ -204,3 +204,23 @@ model suggestions while preserving values edited by the owner and existing unit
 identity. Previously suggested values become blank if the new reading is unknown,
 rather than silently keeping an unsupported old suggestion. The existing owner
 review/approval is invalidated by the new reading.
+
+
+## Existing-unit matching and unreviewed fees (2026-12-01)
+
+Lease intake matches a unique owned unit across punctuation, embedded Unit/Apt/#
+labels and missing legacy unit-number metadata. Street, city and postal tokens
+must still match; conflicting unit labels, leading-zero differences and duplicate
+candidates remain for owner review. Preselected unit identity stays unchanged.
+
+Migration `20261202000000_import_unreviewed_fees.sql` explicitly writes null fee
+amount, grace period and type during an atomic import, preventing database
+defaults from becoming unreviewed lease facts. It replaces the existing private
+commit routine, preserving transaction/replay behavior and service-role grants.
+It does not bulk rewrite historical leases. Tenant details display incomplete
+fee terms as “Not reviewed”; message context omits incomplete terms and editing
+other fields preserves unknown terms and explicit zero values.
+
+Validation covers real database defaults in disposable PostgreSQL, ambiguous and
+conflicting unit matches, and fee formatting without invented grace periods.
+Production migration/application status must be verified separately.
