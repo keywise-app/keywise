@@ -5,6 +5,7 @@ import {workspaceApi} from '../lib/workspace-api';
 import {uploadLease,extractUploadedLease} from '../lib/lease-upload';
 import {trackGrowth} from '../lib/growth';
 import styles from './LeaseIntake.module.css';
+import {uniqueUnitMatch} from '../../lib/workspace/unit-match';
 
 type Props={onClose:()=>void;onComplete?:(lease:any)=>void;initialFiles?:File[];onManualBuilding?:()=>void;preselectedUnit?:{id:string;address?:string;unit_number?:string;building_id?:string;current_rent?:number}|null};
 const blank={property_id:'',building_address:'',address:'',unit_number:'',tenant_name:'',email:'',phone:'',rent:'',deposit:'',start_date:'',end_date:'',lifecycle_state:'needs_review',timezone:'America/Los_Angeles',defer_schedule:true,first_due:'',frequency:'monthly',horizon:'3'};
@@ -54,9 +55,8 @@ export default function AddTenantWizard({onClose,onComplete,preselectedUnit,init
     if(!form.property_id&&(!form.address||suggested('property',form.address)))form.address=data.property||'';
     if(!form.building_address||suggested('building_address',form.building_address))form.building_address=data.building_address||'';
     if(!form.property_id&&form.address){
-     const normalized=(value:string)=>value.trim().replace(/\s+/g,' ').toLowerCase();
-     const matches=unitChoices.current.filter(u=>normalized(u.address||'')===normalized(form.address)&&(!form.unit_number||normalized(u.unit_number||'')===normalized(form.unit_number)));
-     if(matches.length===1){form.property_id=matches[0].id;form.address=matches[0].address;}
+     const match=uniqueUnitMatch(unitChoices.current,form.address,form.unit_number);
+     if(match){form.property_id=match.id;form.address=match.address;}
     }
     if(data.payment_frequency) form.frequency=data.payment_frequency;
     return {...e,form,source:{...source,...data.source},fields:data.fields,status:data.missing_fields?.length?`Please check: ${data.missing_fields.map((k:string)=>k.replaceAll('_',' ')).join(', ')}.`:'Ready to review',error:'',retryable:true,current:false};

@@ -1,0 +1,20 @@
+const fs=require('node:fs'),ts=require('typescript'),assert=require('node:assert/strict');
+require.extensions['.ts']=(m,f)=>m._compile(ts.transpileModule(fs.readFileSync(f,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,f);
+const {uniqueUnitMatch}=require('../lib/workspace/unit-match.ts');
+const a={id:'a',address:'10 Sample Drive Unit A, Town, CA 90210',unit_number:null},b={id:'b',address:'10 Sample Drive, Town, CA 90210',unit_number:'B'};
+let checks=0;const eq=(actual,expected)=>{assert.equal(actual?.id,expected);checks++};
+eq(uniqueUnitMatch([a,b],'10 Sample Drive #A, Town CA 90210','A'),'a');
+eq(uniqueUnitMatch([a,b],'10 Sample Drive, Town, CA 90210','B'),'b');
+eq(uniqueUnitMatch([a,b],'10 Sample Drive Unit A, Town, CA 90210','Unit A'),'a');
+eq(uniqueUnitMatch([a,b],'10 Sample Drive, Town, CA 90210'),undefined);
+eq(uniqueUnitMatch([a,b],'10 Sample Drive Unit A, Town, CA 90210','B'),undefined);
+eq(uniqueUnitMatch([a,b,{...a,id:'duplicate'}],a.address,'A'),undefined);
+eq(uniqueUnitMatch([a],'11 Sample Drive Unit A, Town, CA 90210','A'),undefined);
+eq(uniqueUnitMatch([a],'10 Sample Drive Unit A, Other Town, CA 90210','A'),undefined);
+eq(uniqueUnitMatch([a],'10 Sample Drive Unit A, Town, CA 90211','A'),undefined);
+eq(uniqueUnitMatch([{...a,unit_number:'B'}],a.address,'A'),undefined);
+eq(uniqueUnitMatch([{id:'zero',address:'10 Sample Drive, Town CA 90210',unit_number:'01'}],'10 Sample Drive Unit 1, Town CA 90210','1'),undefined);
+eq(uniqueUnitMatch([{id:'single',address:'10 Sample Drive, Town CA 90210'}],'10 Sample Drive, Town, CA 90210'),'single');
+const {lateFeeLabel}=require('../lib/workspace/lease-terms.ts');
+for(const [value,expected] of [[{},'Not reviewed'],[{late_fee_percent:0},'None recorded'],[{late_fee_percent:5,late_fee_type:'percent'},'Not reviewed'],[{late_fee_percent:5,late_fee_type:'percent',late_fee_days:0},'5% after 0 days'],[{late_fee_percent:50,late_fee_type:'fixed',late_fee_days:5},'$50 after 5 days']]){assert.equal(lateFeeLabel(value),expected);checks++;}
+console.log(`Unit matching and lease terms: ${checks} assertions passed (legacy labels, exact location, ambiguity and conflicting identities).`);
