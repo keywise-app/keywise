@@ -7,12 +7,12 @@ import {trackGrowth} from '../lib/growth';
 import styles from './LeaseIntake.module.css';
 import {uniqueUnitMatch} from '../../lib/workspace/unit-match';
 
-type Props={onClose:()=>void;onComplete?:(lease:any)=>void;initialFiles?:File[];onManualBuilding?:()=>void;preselectedUnit?:{id:string;address?:string;unit_number?:string;building_id?:string;current_rent?:number}|null};
+type Props={onClose:()=>void;onComplete?:(lease:any)=>void;initialFiles?:File[];onManualBuilding?:()=>void;onManualUnit?:()=>void;preselectedUnit?:{id:string;address?:string;unit_number?:string;building_id?:string;current_rent?:number}|null};
 const blank={property_id:'',building_address:'',address:'',unit_number:'',tenant_name:'',email:'',phone:'',rent:'',deposit:'',start_date:'',end_date:'',lifecycle_state:'needs_review',timezone:'America/Los_Angeles',defer_schedule:true,first_due:'',frequency:'monthly',horizon:'3'};
 type Form=typeof blank;
 type Entry={id:string;revision:number;form:Form;source:any;fields:Record<string,any>;status?:string;error?:string;retryable?:boolean;file?:File;preview?:any;current:boolean};
 const newEntry=(form:Partial<Form>={}):Entry=>({id:crypto.randomUUID(),revision:0,form:{...blank,...form},source:null,fields:{},current:false});
-export default function AddTenantWizard({onClose,onComplete,preselectedUnit,initialFiles,onManualBuilding}:Props) {
+export default function AddTenantWizard({onClose,onComplete,preselectedUnit,initialFiles,onManualBuilding,onManualUnit}:Props) {
  const [entries,setEntries]=useState<Entry[]>([]),[units,setUnits]=useState<any[]>([]),[ready,setReady]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[saved,setSaved]=useState(''),[reviewing,setReviewing]=useState(false),[created,setCreated]=useState<any[]|null>(null);
  const [savedDrafts,setSavedDrafts]=useState<Entry[]>([]);
  const items=useRef(entries);items.current=entries;
@@ -140,6 +140,7 @@ export default function AddTenantWizard({onClose,onComplete,preselectedUnit,init
     <div className={styles.alternatives}>
      <button className={styles.textButton} disabled={!ready||busy} onClick={()=>setEntries([newEntry(preselectedUnit?{property_id:preselectedUnit.id,address:preselectedUnit.address||'',unit_number:preselectedUnit.unit_number||'',rent:String(preselectedUnit.current_rent||'')}:{})])}>No lease handy? Enter details manually</button>
      {onManualBuilding&&<button className={styles.textButton} disabled={!ready||busy} onClick={onManualBuilding}>Add a vacant building</button>}
+     {onManualUnit&&<button className={styles.textButton} disabled={!ready||busy} onClick={onManualUnit}>Add a vacant unit</button>}
     </div>
     {savedDrafts.length>0&&<details className={styles.resume}><summary>Resume a saved rental ({savedDrafts.length})</summary>{savedDrafts.map(d=><button key={d.id} className={styles.textButton} style={{display:'block',marginTop:8}} disabled={busy} onClick={()=>{setEntries([d]);items.current=[d];setSavedDrafts(old=>old.filter(x=>x.id!==d.id));setSaved('Resumed your saved rental.');}}>{d.form.tenant_name||d.source?.filename||d.form.address||'Unfinished rental'}</button>)}{savedDrafts.length>1&&<button className={styles.textButton} onClick={()=>{setEntries(savedDrafts);items.current=savedDrafts;setSavedDrafts([]);}}>Resume all saved rentals</button>}</details>}
    </>}
