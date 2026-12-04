@@ -300,8 +300,8 @@ export default function Profile({ onImport }: { onImport?: () => void }) {
           )}
         </div>
 
-        {/* No subscription / no customer yet */}
-        {(!subscriptionStatus || !stripeCustomerId) && (
+        {/* A customer record can exist after an abandoned checkout. Keep upgrade visible. */}
+        {(!subscriptionStatus || subscriptionStatus === 'free') && (
           <>
             <div style={{ fontSize: 13, color: T.inkMuted, marginBottom: 16, lineHeight: 1.6 }}>
               Upgrade to Pro to unlock unlimited units, online rent collection, payment reminders, and priority support.

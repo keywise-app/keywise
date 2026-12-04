@@ -3,7 +3,7 @@ export const PLAN_LIMITS: Record<string, { maxUnits: number; maxBuildings: numbe
   trialing:  { maxUnits: 999, maxBuildings: 999, onlinePayments: true  },
   active:    { maxUnits: 999, maxBuildings: 999,  onlinePayments: true  },
   past_due:  { maxUnits: 999, maxBuildings: 999,  onlinePayments: false },
-  cancelled: { maxUnits: 2,   maxBuildings: 1,   onlinePayments: false },
+  cancelled: { maxUnits: 1,   maxBuildings: 1,   onlinePayments: false },
 };
 
 export function getLimits(status: string | null) {
