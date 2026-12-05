@@ -323,7 +323,10 @@ export default function Landing() {
   try {
    const requestedPlan = new URLSearchParams(window.location.search).get('plan');
    const plan = ['monthly', 'annual', 'founding'].includes(requestedPlan || '') ? `&plan=${requestedPlan}` : '';
-   const { error } = await supabase.auth.signInWithOtp({email:email.trim(),options:{emailRedirectTo:`https://keywise.app/?welcome=true&source=${encodeURIComponent(currentAcquisitionSource())}${plan}`,shouldCreateUser:true}});
+   const redirectOrigin = window.location.hostname.endsWith('-keywise-apps-projects.vercel.app')
+    ? window.location.origin
+    : 'https://keywise.app';
+   const { error } = await supabase.auth.signInWithOtp({email:email.trim(),options:{emailRedirectTo:`${redirectOrigin}/?welcome=true&source=${encodeURIComponent(currentAcquisitionSource())}${plan}`,shouldCreateUser:true}});
    if (error) throw error;
    setSent(true); track('signup_link_sent','hero');
   } catch (error) { setError((error as Error).message || 'We couldn’t send your link. Please try again.'); }
