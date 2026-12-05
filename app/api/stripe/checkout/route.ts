@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import Stripe from 'stripe';
 import { workspaceAccess, apiError } from '@/lib/workspace/access';
+import { billingReturnOrigin } from '@/lib/billing-return-origin';
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, { apiVersion: '2026-03-25.dahlia' });
 
@@ -78,8 +79,10 @@ export async function POST(req: Request) {
       if(saveError)throw new Response('Unable to save checkout setup.',{status:503});
     }
 
-    const successUrl = `https://keywise.app/?page=${['portfolio','settings'].includes(return_path)?return_path:'portfolio'}&upgraded=true`;
-    const cancelUrl  = `https://keywise.app/?page=${['portfolio','settings'].includes(return_path)?return_path:'portfolio'}`;
+    const returnOrigin = billingReturnOrigin();
+    const returnPage = ['portfolio','settings'].includes(return_path)?return_path:'portfolio';
+    const successUrl = `${returnOrigin}/?page=${returnPage}&upgraded=true`;
+    const cancelUrl  = `${returnOrigin}/?page=${returnPage}`;
 
     const session = await stripe.checkout.sessions.create({
       customer: customerId,

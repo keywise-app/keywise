@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import Stripe from 'stripe';
 import { createClient } from '@supabase/supabase-js';
+import { billingReturnOrigin } from '@/lib/billing-return-origin';
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!);
 
@@ -39,7 +40,7 @@ export async function POST(req: Request) {
 
     const session = await stripe.billingPortal.sessions.create({
       customer: profile.stripe_customer_id,
-      return_url: 'https://keywise.app/?page=settings',
+      return_url: `${billingReturnOrigin()}/?page=settings`,
     });
 
     return NextResponse.json({ url: session.url });
