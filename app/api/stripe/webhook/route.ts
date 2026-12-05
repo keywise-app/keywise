@@ -196,7 +196,6 @@ export async function POST(req: Request) {
       const patch: Record<string, any> = { subscription_status: 'cancelled' };
       if (cancelProfile?.is_founding_member) {
         patch.founding_member_continuous = false;
-        patch.founding_member_number = null;
 
         // Notify them they lost their founding rate
         if (cancelProfile.email) {
