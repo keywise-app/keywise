@@ -135,7 +135,7 @@ function formatCompactResult(r: RentCapResult): { text: string; color: string } 
   }
   const notice = r.noticeRequired || 30;
   return {
-    text: `\u2713 $${r.maxNewRent?.toLocaleString()} (${r.applicableCap}%, ${notice}d)`,
+    text: `State estimate: ${r.maxNewRent?.toLocaleString()} (${r.applicableCap}%, ${notice}d)`,
     color: GREEN_DARK,
   };
 }
@@ -373,6 +373,11 @@ export default function TableMode() {
                     </div>
                   </div>
                 </div>
+
+                <p style={{ fontSize: 12, color: INK_MID, margin: 0 }}>
+                  {expandedResult.result.plainEnglish}{' '}
+                  <a href={AB1482_RATE_SOURCE} target="_blank" rel="noopener noreferrer">Published state and local limits</a>
+                </p>
 
                 {/* Warnings */}
                 {expandedResult.result.doubleIncreaseWarning && (
