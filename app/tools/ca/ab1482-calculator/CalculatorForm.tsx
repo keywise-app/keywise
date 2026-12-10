@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { calculateAB1482, AB1482Input } from '../../../../lib/compliance/ca/ab1482-calculator';
-import { ORDINANCE_FRESHNESS_WARNING } from '../../../../lib/compliance/ca/ab1482-config';
+import { AB1482_RATE_SOURCE, ORDINANCE_FRESHNESS_WARNING } from '../../../../lib/compliance/ca/ab1482-config';
 import { RentCapResult } from '../../../../lib/compliance/types';
 import ComplianceSaveButton from './ComplianceSaveButton';
 import LegalDisclaimer from '../../../components/compliance/LegalDisclaimer';
@@ -270,7 +270,14 @@ export default function CalculatorForm() {
         <LegalDisclaimer variant="prominent" />
         <div>
           {/* Eligibility result */}
-          {!result.eligible ? (
+          {result.unavailableReason ? (
+            <div role="status" style={{ background: '#FFF9E6', border: '1px solid #F5D67A', borderRadius: 10, padding: 20 }}>
+              <strong>No verified estimate</strong>
+              <p>{result.unavailableReason}</p>
+              <a href={AB1482_RATE_SOURCE} target="_blank" rel="noopener noreferrer">Check California’s published state and local rent caps</a>
+              <div style={{ marginTop: 12 }}><button type="button" onClick={handleReset}>← Calculate again</button></div>
+            </div>
+          ) : !result.eligible ? (
             <div style={{ background: '#fff', border: `1px solid ${BORDER}`, borderRadius: 14, padding: 28 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 16 }}>
                 <div style={{ width: 40, height: 40, borderRadius: '50%', background: BG, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 20 }}>✗</div>
@@ -300,7 +307,7 @@ export default function CalculatorForm() {
               {/* Main result card */}
               <div style={{ background: TEAL_LIGHT, border: `1.5px solid ${TEAL}`, borderRadius: 14, padding: '24px 28px' }}>
                 <div style={{ fontSize: 12, fontWeight: 700, color: TEAL_DARK, textTransform: 'uppercase', letterSpacing: '0.8px', marginBottom: 12 }}>
-                  {result.localOverrides ? `${result.localOrdinance?.city} Rent Control` : 'AB 1482 Estimated Maximum'}
+                  {result.localOverrides ? `${result.localOrdinance?.city} Rent Control` : 'AB 1482 Statewide Estimate'}
                 </div>
                 <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 8 }}>
                   <span style={{ fontSize: 42, fontWeight: 800, color: N, letterSpacing: '-1px' }}>
@@ -309,7 +316,7 @@ export default function CalculatorForm() {
                   <span style={{ fontSize: 15, color: INK_MID }}>/mo</span>
                 </div>
                 <div style={{ fontSize: 15, color: INK_MID }}>
-                  Increase: <strong>${result.maxIncreaseDollars?.toLocaleString()}</strong> ({result.applicableCap}%)
+                  Estimated remaining increase: <strong>${result.maxIncreaseDollars?.toLocaleString()}</strong> (state cap: {result.applicableCap}%)
                 </div>
               </div>
 
@@ -320,30 +327,9 @@ export default function CalculatorForm() {
                   {result.formulaBreakdown}
                 </pre>
                 <div style={{ fontSize: 12, color: INK_MUTED, marginTop: 8 }}>
-                  CPI region: {result.cpiRegion}
+                  Rate area: {result.cpiRegion}
                 </div>
               </div>
-
-              {/* CPI pending notice */}
-              {result.cpiPending && (
-                <div style={{ background: '#FFF9E6', border: '1px solid #F5D67A', borderRadius: 10, padding: 14 }}>
-                  <div style={{ fontSize: 13, fontWeight: 700, color: '#7A5C00', marginBottom: 4 }}>CPI data pending</div>
-                  <p style={{ fontSize: 13, color: INK_MID, margin: 0 }}>
-                    The April 2026 CPI for your region hadn&apos;t been published by BLS as of this tool&apos;s last data update. This calculation uses the pre-August 2026 rate as a conservative estimate — check <a href="https://www.bls.gov/regions/west/ca_california.htm" target="_blank" rel="noopener noreferrer" style={{ color: '#7A5C00', fontWeight: 600 }}>BLS.gov</a> directly for the current figure.
-                  </p>
-                </div>
-              )}
-
-              {/* Local ordinance override banner */}
-              {result.localOverrides && result.localOrdinance && (
-                <div style={{ background: '#FFF9E6', border: '1px solid #F5D67A', borderRadius: 10, padding: 14 }}>
-                  <div style={{ fontSize: 13, fontWeight: 700, color: '#7A5C00', marginBottom: 4 }}>Local ordinance applies</div>
-                  <p style={{ fontSize: 13, color: INK_MID, margin: '0 0 8px' }}>
-                    {result.localOrdinance.city} limits rent increases to {result.localOrdinance.rate}% ({result.localOrdinance.note}), which is stricter than AB 1482&apos;s {result.cpiValue! + 5}% cap. The local rate applies.
-                  </p>
-                  <p style={{ fontSize: 12, color: '#7A5C00', margin: 0, fontStyle: 'italic' }}>{ORDINANCE_FRESHNESS_WARNING}</p>
-                </div>
-              )}
 
               {/* Double increase warning */}
               {result.doubleIncreaseWarning && (
@@ -359,11 +345,11 @@ export default function CalculatorForm() {
               <div style={{ background: '#fff', border: `1px solid ${BORDER}`, borderRadius: 14, padding: '20px 24px' }}>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
                   <div>
-                    <div style={{ fontSize: 11, color: INK_MUTED, textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: 4 }}>Notice Required</div>
+                    <div style={{ fontSize: 11, color: INK_MUTED, textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: 4 }}>Typical Notice Baseline</div>
                     <div style={{ fontSize: 20, fontWeight: 700, color: N }}>{result.noticeRequired} days</div>
                   </div>
                   <div>
-                    <div style={{ fontSize: 11, color: INK_MUTED, textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: 4 }}>Earliest Effective Date</div>
+                    <div style={{ fontSize: 11, color: INK_MUTED, textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: 4 }}>If Served Today (Estimate)</div>
                     <div style={{ fontSize: 20, fontWeight: 700, color: N }}>{result.earliestEffectiveDate ? new Date(result.earliestEffectiveDate + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '—'}</div>
                   </div>
                 </div>

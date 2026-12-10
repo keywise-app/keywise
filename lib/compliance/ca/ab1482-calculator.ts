@@ -1,18 +1,9 @@
-// lib/compliance/ca/ab1482-calculator.ts
-//
-// Pure function: calculateAB1482(input) => result
-// No side effects, no UI, fully unit-testable.
-//
-// LEGAL CALCULATOR — accuracy is the top priority.
-// All CPI values sourced from BLS. See ab1482-research-2026.md.
-
+// AB 1482 statewide estimates for verified periods only.
 import type { RentCapResult, DoubleIncreaseWarning } from '../types';
 import {
-  AB1482_FIXED_COMPONENT,
-  AB1482_HARD_CAP,
   AB1482_NEW_CONSTRUCTION_EXEMPTION_YEARS,
-  CPI_PERIODS,
-  type CpiRegionId,
+  CAP_REGION_LABELS,
+  VERIFIED_CAP_PERIODS,
 } from './ab1482-config';
 import { lookupZip } from './zip-to-region';
 
@@ -34,23 +25,36 @@ export function calculateAB1482(input: AB1482Input): RentCapResult {
     currentRent, effectiveDate, lastIncreaseDate, lastIncreaseAmount,
   } = input;
 
-  const effectiveDateObj = new Date(effectiveDate);
-  const effectiveYear = effectiveDateObj.getFullYear();
+  const unavailable = (reason: string): RentCapResult => ({
+    eligible: true,
+    localOverrides: false,
+    unavailableReason: reason,
+    plainEnglish: reason,
+  });
 
-  // --- STEP 1: Zip lookup ---
+  const effectiveDateObj = new Date(effectiveDate);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(effectiveDate) ||
+      !Number.isFinite(effectiveDateObj.valueOf()) ||
+      effectiveDateObj.toISOString().slice(0, 10) !== effectiveDate) {
+    return unavailable('Enter a valid effective date to look up the statewide cap.');
+  }
+  const effectiveYear = effectiveDateObj.getUTCFullYear();
   const zipResult = lookupZip(zipCode);
 
   // --- STEP 2: Exemption checks ---
 
   // 2a: New construction (15-year rolling)
   const exemptionCutoff = effectiveYear - AB1482_NEW_CONSTRUCTION_EXEMPTION_YEARS;
+  if (yearBuilt === exemptionCutoff) {
+    return unavailable('The year alone cannot determine the 15-year exemption. Confirm the certificate of occupancy date and local rules.');
+  }
   if (yearBuilt > exemptionCutoff) {
     return {
       eligible: false,
-      exemptionReason: `Your property was built in ${yearBuilt}, which is within the 15-year new construction exemption (cutoff: built after ${exemptionCutoff}). AB 1482 rent caps do not apply.`,
+      exemptionReason: `Your property was entered as built in ${yearBuilt}. It may qualify for the 15-year new construction exemption. Verify the certificate of occupancy date before relying on this result.`,
       localOrdinance: zipResult.localOrdinance,
       localOverrides: false,
-      plainEnglish: `Properties built after ${exemptionCutoff} are exempt from AB 1482's rent cap. However, you may still be subject to local rent control if your city has its own ordinance.`,
+      plainEnglish: `The exemption uses the actual certificate of occupancy date, not an approximation from the building year. Local rent rules may still apply.`,
     };
   }
 
@@ -62,7 +66,7 @@ export function calculateAB1482(input: AB1482Input): RentCapResult {
   ) {
     return {
       eligible: false,
-      exemptionReason: `Single-family homes and condos owned by individuals (not corporations/REITs) are exempt from AB 1482 when proper written notice has been given per Civil Code 1946.2(e).`,
+      exemptionReason: `Single-family homes and condos owned by individuals (not corporations/REITs) are exempt from AB 1482 when proper written notice has been given under Civil Code § 1947.12.`,
       localOrdinance: zipResult.localOrdinance,
       localOverrides: false,
       plainEnglish: `Your property qualifies for the single-family/condo exemption because you are not a corporation and you have provided the required exemption notice to your tenant.`,
@@ -86,152 +90,68 @@ export function calculateAB1482(input: AB1482Input): RentCapResult {
   // 2e: SFH/condo individual but no exemption notice — NOT exempt
   // AB 1482 applies because the notice wasn't given
 
-  // --- STEP 3: Determine CPI period and region ---
-  const region = zipResult.region;
-
-  // Find the applicable CPI period based on effective date
-  let cpiValue: number | null = null;
-  let cpiPending = false;
-  let periodLabel = '';
-  let regionLabel = '';
-
-  // Check post-Aug period first (if effective date is on/after Aug 1)
-  const postAugPeriod = CPI_PERIODS.find(p => p.effectiveOnOrAfter);
-  const preAugPeriod = CPI_PERIODS.find(p => p.effectiveBefore);
-
-  if (postAugPeriod?.effectiveOnOrAfter && effectiveDate >= postAugPeriod.effectiveOnOrAfter) {
-    const regionData = postAugPeriod.regions[region];
-    cpiValue = regionData.cpi;
-    regionLabel = regionData.label;
-    periodLabel = postAugPeriod.label;
-    if (cpiValue === null) {
-      cpiPending = true;
-      // Fall back to pre-Aug values
-      if (preAugPeriod) {
-        const fallback = preAugPeriod.regions[region];
-        cpiValue = fallback.cpi;
-        periodLabel = `${preAugPeriod.label} (fallback — ${postAugPeriod.label} not yet published by BLS)`;
-      }
-    }
-  } else if (preAugPeriod) {
-    const regionData = preAugPeriod.regions[region];
-    cpiValue = regionData.cpi;
-    regionLabel = regionData.label;
-    periodLabel = preAugPeriod.label;
+  if (zipResult.county === 'Unknown' || zipResult.regionUncertain) {
+    return unavailable('This ZIP does not establish a California rent-cap region. Verify the property county and local rules before relying on a rate.');
+  }
+  const period = VERIFIED_CAP_PERIODS.find(({ from, through }) => effectiveDate >= from && effectiveDate <= through);
+  if (!period) {
+    return unavailable('A statewide cap has not been verified in this calculator for the selected effective date.');
+  }
+  if (zipResult.localOrdinance) {
+    return unavailable(`Local rent rules may apply in ${zipResult.localOrdinance.city}. This tool has not verified the local cap or the property’s coverage, so it cannot show a maximum for this address.`);
+  }
+  if (!Number.isFinite(currentRent) || currentRent <= 0) {
+    return unavailable('Enter a positive current monthly rent to estimate the increase.');
   }
 
-  // Safety: if we still don't have a CPI value, use 0 (results in 5% minimum)
-  if (cpiValue === null) cpiValue = 0;
-
-  // Floor CPI at 0 (negative CPI treated as 0 per statute)
-  const effectiveCpi = Math.max(cpiValue, 0);
-
-  // --- STEP 4: Calculate the cap ---
-  const rawCap = AB1482_FIXED_COMPONENT + effectiveCpi;
-  const applicableCap = Math.min(rawCap, AB1482_HARD_CAP);
-
-  // Round to nearest 0.1% per statute
-  const roundedCap = Math.round(applicableCap * 10) / 10;
-
-  // --- STEP 5: Check local ordinance override ---
-  const localOrd = zipResult.localOrdinance;
-  let effectiveRate = roundedCap;
-  let localOverrides = false;
-
-  if (localOrd && localOrd.rate < roundedCap && localOrd.rate > 0) {
-    effectiveRate = localOrd.rate;
-    localOverrides = true;
-  }
-
-  // --- STEP 6: Calculate dollar amounts ---
-  const maxIncreaseDollars = Math.round(currentRent * (effectiveRate / 100) * 100) / 100;
-  const maxNewRent = Math.round((currentRent + maxIncreaseDollars) * 100) / 100;
-
-  // --- STEP 7: Double-increase check ---
+  const regionLabel = CAP_REGION_LABELS[zipResult.region];
+  const applicableCap = period.rates[zipResult.region];
+  let baseRent = currentRent;
   let doubleIncreaseWarning: DoubleIncreaseWarning | undefined;
+  let maxIncreaseDollars: number;
 
-  if (lastIncreaseDate && lastIncreaseAmount && lastIncreaseAmount > 0) {
+  // Floor the increase to a cent; rounding up can exceed the cap.
+  const capInDollars = (rent: number) => Math.floor(Math.round(rent * 100) * Math.round(applicableCap * 10) / 1000) / 100;
+  const prior = lastIncreaseAmount ?? 0;
+  if (lastIncreaseDate && prior > 0 && prior < currentRent) {
     const lastDate = new Date(lastIncreaseDate);
-    const monthsSinceLast = (effectiveDateObj.getFullYear() - lastDate.getFullYear()) * 12
-      + (effectiveDateObj.getMonth() - lastDate.getMonth());
-
-    if (monthsSinceLast < 12) {
-      // Prior increase was within 12 months — combined cap applies
-      const priorPercent = (lastIncreaseAmount / (currentRent - lastIncreaseAmount)) * 100;
-      const remainingPercent = Math.max(0, Math.round((effectiveRate - priorPercent) * 10) / 10);
-      const baseBeforePrior = currentRent - lastIncreaseAmount;
-      const remainingDollars = Math.max(0, Math.round(baseBeforePrior * (effectiveRate / 100) * 100) / 100 - lastIncreaseAmount);
-
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(lastIncreaseDate) || !Number.isFinite(lastDate.valueOf()) || lastDate.toISOString().slice(0, 10) !== lastIncreaseDate || lastIncreaseDate > effectiveDate) {
+      return unavailable('Enter a valid prior increase date on or before the selected effective date.');
+    }
+    const priorAnniversary = new Date(lastDate);
+    priorAnniversary.setUTCFullYear(priorAnniversary.getUTCFullYear() + 1);
+    if (effectiveDateObj < priorAnniversary) {
+      baseRent = currentRent - prior;
+      const remainingDollars = Math.max(0, Math.round((capInDollars(baseRent) - prior) * 100) / 100);
       doubleIncreaseWarning = {
-        priorAmount: lastIncreaseAmount,
+        priorAmount: prior,
         priorDate: lastIncreaseDate,
-        combinedCapPercent: effectiveRate,
-        remainingDollars: Math.round(remainingDollars * 100) / 100,
-        remainingPercent,
+        combinedCapPercent: applicableCap,
+        remainingDollars,
+        remainingPercent: Math.round((remainingDollars / baseRent) * 1000) / 10,
       };
     }
+  } else if (lastIncreaseDate || prior !== 0) {
+    return unavailable('To account for an earlier increase, enter a valid date and amount below the current rent.');
   }
-
-  // --- STEP 8: Notice requirement ---
-  // Per Civil Code 827: 30-day for ≤10%, 90-day for >10%
-  // Under AB 1482 the cap is ≤10%, so it's almost always 30 days
-  // But cumulative increases could push over 10%
-  const totalIncreasePercent = doubleIncreaseWarning
-    ? effectiveRate // already the combined rate
-    : (maxIncreaseDollars / currentRent) * 100;
-  const noticeRequired: 30 | 90 = totalIncreasePercent > 10 ? 90 : 30;
-
-  // Earliest effective date = today + notice period
-  const today = new Date();
-  const earliest = new Date(today);
+  maxIncreaseDollars = doubleIncreaseWarning?.remainingDollars ?? capInDollars(baseRent);
+  const maxNewRent = Math.round((currentRent + maxIncreaseDollars) * 100) / 100;
+  const noticeRequired = 30;
+  const earliest = new Date();
   earliest.setDate(earliest.getDate() + noticeRequired);
-  const earliestEffectiveDate = earliest.toISOString().split('T')[0];
-
-  // --- STEP 9: Formula breakdown ---
-  const formulaParts = [];
-  if (localOverrides && localOrd) {
-    formulaParts.push(`Local ordinance (${localOrd.city}): ${localOrd.rate}%`);
-    formulaParts.push(`AB 1482 cap would be ${roundedCap}% but ${localOrd.city} is stricter`);
-  } else {
-    formulaParts.push(`Regional CPI: ${effectiveCpi}%`);
-    formulaParts.push(`+ Fixed component: ${AB1482_FIXED_COMPONENT}%`);
-    formulaParts.push(`= ${effectiveCpi + AB1482_FIXED_COMPONENT}%`);
-    if (rawCap > AB1482_HARD_CAP) {
-      formulaParts.push(`Capped at ${AB1482_HARD_CAP}%`);
-    }
-  }
-  const formulaBreakdown = formulaParts.join('\n');
-
-  // --- STEP 10: Plain English ---
-  let plainEnglish: string;
-  if (localOverrides && localOrd) {
-    plainEnglish = `Your property is in ${localOrd.city}, which has local rent control limiting increases to ${localOrd.rate}% (${localOrd.note}). This is stricter than AB 1482's ${roundedCap}% cap, so the local rate applies. Based on these inputs, the estimated maximum increase is up to $${maxIncreaseDollars.toLocaleString()}/month. California law typically requires at least ${noticeRequired} days written notice.`;
-  } else {
-    plainEnglish = `Based on the ${regionLabel || region} CPI of ${effectiveCpi}% (${periodLabel}), the estimated maximum increase is ${roundedCap}% — that's up to $${maxIncreaseDollars.toLocaleString()}/month, for an estimated new rent of $${maxNewRent.toLocaleString()}/month. California law typically requires at least ${noticeRequired} days written notice.`;
-  }
-
-  if (doubleIncreaseWarning) {
-    plainEnglish += ` Note: You increased rent by $${doubleIncreaseWarning.priorAmount} on ${doubleIncreaseWarning.priorDate}. Combined increases within 12 months cannot exceed ${effectiveRate}%. You have $${doubleIncreaseWarning.remainingDollars.toLocaleString()} remaining.`;
-  }
-
-  if (cpiPending) {
-    plainEnglish += ` Note: The CPI for your region has not been published by BLS for the August 2026+ period yet. This calculation uses the pre-August rate as a conservative estimate. Check back after mid-July 2026 for the updated rate.`;
-  }
+  const earliestEffectiveDate = earliest.toISOString().slice(0, 10);
 
   return {
     eligible: true,
-    localOrdinance: localOrd,
-    localOverrides,
-    cpiRegion: regionLabel || region,
-    cpiValue: effectiveCpi,
-    cpiPending,
-    applicableCap: effectiveRate,
+    localOverrides: false,
+    cpiRegion: regionLabel,
+    applicableCap,
     maxNewRent,
     maxIncreaseDollars,
-    formulaBreakdown,
+    formulaBreakdown: `Published statewide cap: ${applicableCap}% (effective ${period.from} through ${period.through})`,
     noticeRequired,
     earliestEffectiveDate,
     doubleIncreaseWarning,
-    plainEnglish,
+    plainEnglish: `For ${regionLabel}, the Attorney General publishes a ${applicableCap}% statewide cap for this effective date. Based on the rent history entered here, the estimated remaining increase under that state cap is $${maxIncreaseDollars.toLocaleString()} per month. This is not a determination of the lawful rent: confirm the county, any stricter local rules, the unit’s coverage, and the lowest rent and all increases in the preceding 12 months before acting. Notice and service requirements are separate.`,
   };
 }

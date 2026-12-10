@@ -3,7 +3,7 @@
 import { useState, useCallback, useEffect } from 'react';
 import { supabase } from '../../../lib/supabase';
 import { calculateAB1482, AB1482Input } from '../../../../lib/compliance/ca/ab1482-calculator';
-import { ORDINANCE_FRESHNESS_WARNING } from '../../../../lib/compliance/ca/ab1482-config';
+import { AB1482_RATE_SOURCE, ORDINANCE_FRESHNESS_WARNING } from '../../../../lib/compliance/ca/ab1482-config';
 import { RentCapResult } from '../../../../lib/compliance/types';
 import ComplianceSaveButton from './ComplianceSaveButton';
 
@@ -117,6 +117,7 @@ function computeRow(row: RowData, ownerType: AB1482Input['ownerType'], defaultEf
 }
 
 function formatCompactResult(r: RentCapResult): { text: string; color: string } {
+  if (r.unavailableReason) return { text: 'No verified estimate', color: '#7A5C00' };
   if (!r.eligible) {
     if (r.localOrdinance) {
       return { text: `\u26A0 ${r.localOrdinance.city} RSO`, color: '#7A5C00' };
@@ -134,7 +135,7 @@ function formatCompactResult(r: RentCapResult): { text: string; color: string } 
   }
   const notice = r.noticeRequired || 30;
   return {
-    text: `\u2713 $${r.maxNewRent?.toLocaleString()} (${r.applicableCap}%, ${notice}d)`,
+    text: `State estimate: ${r.maxNewRent?.toLocaleString()} (${r.applicableCap}%, ${notice}d)`,
     color: GREEN_DARK,
   };
 }
@@ -192,7 +193,7 @@ export default function TableMode() {
   });
 
   const allCalcs = rows
-    .filter(r => rowResults.has(r.id))
+    .filter(r => rowResults.has(r.id) && !rowResults.get(r.id)?.result.unavailableReason)
     .map(r => {
       const rr = rowResults.get(r.id)!;
       return { input: rr.input, result: rr.result, nickname: r.nickname || `Unit (${r.zip})` };
@@ -309,7 +310,13 @@ export default function TableMode() {
               </button>
             </div>
 
-            {!expandedResult.result.eligible ? (
+            {expandedResult.result.unavailableReason ? (
+              <div role="status">
+                <strong>No verified estimate</strong>
+                <p>{expandedResult.result.unavailableReason}</p>
+                <a href={AB1482_RATE_SOURCE} target="_blank" rel="noopener noreferrer">Check California’s published state and local rent caps</a>
+              </div>
+            ) : !expandedResult.result.eligible ? (
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12 }}>
                   <div style={{ width: 32, height: 32, borderRadius: '50%', background: BG, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 16 }}>&times;</div>
@@ -331,14 +338,14 @@ export default function TableMode() {
                 {/* Main result */}
                 <div style={{ background: TEAL_LIGHT, border: `1.5px solid ${TEAL}`, borderRadius: 10, padding: '16px 20px' }}>
                   <div style={{ fontSize: 11, fontWeight: 700, color: TEAL_DARK, textTransform: 'uppercase', letterSpacing: '0.8px', marginBottom: 8 }}>
-                    {expandedResult.result.localOverrides ? `${expandedResult.result.localOrdinance?.city} Rent Control` : 'AB 1482 Estimated Maximum'}
+                    {expandedResult.result.localOverrides ? `${expandedResult.result.localOrdinance?.city} Rent Control` : 'AB 1482 Statewide Estimate'}
                   </div>
                   <div style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}>
                     <span style={{ fontSize: 32, fontWeight: 800, color: N }}>${expandedResult.result.maxNewRent?.toLocaleString()}</span>
                     <span style={{ fontSize: 13, color: INK_MID }}>/mo</span>
                   </div>
                   <div style={{ fontSize: 13, color: INK_MID, marginTop: 4 }}>
-                    Increase: <strong>${expandedResult.result.maxIncreaseDollars?.toLocaleString()}</strong> ({expandedResult.result.applicableCap}%)
+                    Estimated remaining increase: <strong>${expandedResult.result.maxIncreaseDollars?.toLocaleString()}</strong> (state cap: {expandedResult.result.applicableCap}%)
                   </div>
                 </div>
 
@@ -348,7 +355,7 @@ export default function TableMode() {
                   <pre style={{ fontSize: 12, color: INK_MID, lineHeight: 1.7, margin: 0, fontFamily: 'inherit', whiteSpace: 'pre-wrap' }}>
                     {expandedResult.result.formulaBreakdown}
                   </pre>
-                  <div style={{ fontSize: 11, color: INK_MUTED, marginTop: 6 }}>CPI region: {expandedResult.result.cpiRegion}</div>
+                  <div style={{ fontSize: 11, color: INK_MUTED, marginTop: 6 }}>Rate area: {expandedResult.result.cpiRegion}</div>
                 </div>
 
                 {/* Notice */}
@@ -367,12 +374,12 @@ export default function TableMode() {
                   </div>
                 </div>
 
+                <p style={{ fontSize: 12, color: INK_MID, margin: 0 }}>
+                  {expandedResult.result.plainEnglish}{' '}
+                  <a href={AB1482_RATE_SOURCE} target="_blank" rel="noopener noreferrer">Published state and local limits</a>
+                </p>
+
                 {/* Warnings */}
-                {expandedResult.result.cpiPending && (
-                  <div style={{ background: '#FFF9E6', border: '1px solid #F5D67A', borderRadius: 10, padding: 12, fontSize: 12, color: '#7A5C00' }}>
-                    CPI data pending for this region. Using pre-August rate as estimate.
-                  </div>
-                )}
                 {expandedResult.result.doubleIncreaseWarning && (
                   <div style={{ background: '#FFEDED', border: `1px solid ${CORAL}44`, borderRadius: 10, padding: 12, fontSize: 12, color: CORAL }}>
                     Combined 12-month limit: remaining room is <strong>${expandedResult.result.doubleIncreaseWarning.remainingDollars.toLocaleString()}</strong> ({expandedResult.result.doubleIncreaseWarning.remainingPercent}%).
