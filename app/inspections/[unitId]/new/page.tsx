@@ -6,10 +6,11 @@ export const metadata: Metadata = {
   description: 'Capture room-by-room photos for AB 2801 compliance',
 };
 
-export default function NewInspectionPage({
+export default async function NewInspectionPage({
   params,
 }: {
-  params: { unitId: string };
+  params: Promise<{ unitId: string }>;
 }) {
-  return <InspectionCapture unitId={params.unitId} />;
+  const {unitId}=await params;
+  return <InspectionCapture unitId={unitId} />;
 }
