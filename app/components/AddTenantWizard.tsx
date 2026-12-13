@@ -7,12 +7,12 @@ import {trackGrowth} from '../lib/growth';
 import styles from './LeaseIntake.module.css';
 import {uniqueUnitMatch} from '../../lib/workspace/unit-match';
 
-type Props={onClose:()=>void;onComplete?:(lease:any)=>void;initialFiles?:File[];onManualBuilding?:()=>void;onManualUnit?:()=>void;preselectedUnit?:{id:string;address?:string;unit_number?:string;building_id?:string;current_rent?:number}|null};
+type Props={onClose:()=>void;onComplete?:(lease:any)=>void;initialFiles?:File[];startManual?:boolean;showPlanNextStep?:boolean;onManualBuilding?:()=>void;onManualUnit?:()=>void;preselectedUnit?:{id:string;address?:string;unit_number?:string;building_id?:string;current_rent?:number}|null};
 const blank={property_id:'',building_address:'',address:'',unit_number:'',tenant_name:'',email:'',phone:'',rent:'',deposit:'',start_date:'',end_date:'',lifecycle_state:'needs_review',timezone:'America/Los_Angeles',defer_schedule:true,first_due:'',frequency:'monthly',horizon:'3'};
 type Form=typeof blank;
 type Entry={id:string;revision:number;form:Form;source:any;fields:Record<string,any>;status?:string;error?:string;retryable?:boolean;file?:File;preview?:any;current:boolean};
 const newEntry=(form:Partial<Form>={}):Entry=>({id:crypto.randomUUID(),revision:0,form:{...blank,...form},source:null,fields:{},current:false});
-export default function AddTenantWizard({onClose,onComplete,preselectedUnit,initialFiles,onManualBuilding,onManualUnit}:Props) {
+export default function AddTenantWizard({onClose,onComplete,preselectedUnit,initialFiles,startManual=false,showPlanNextStep=false,onManualBuilding,onManualUnit}:Props) {
  const [entries,setEntries]=useState<Entry[]>([]),[units,setUnits]=useState<any[]>([]),[ready,setReady]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[saved,setSaved]=useState(''),[reviewing,setReviewing]=useState(false),[created,setCreated]=useState<any[]|null>(null);
  const [savedDrafts,setSavedDrafts]=useState<Entry[]>([]);
  const items=useRef(entries);items.current=entries;
@@ -87,18 +87,18 @@ export default function AddTenantWizard({onClose,onComplete,preselectedUnit,init
    setUnits(data || []);unitChoices.current=data||[];
    const restored=drafts.drafts.filter((d:any)=>!preselectedUnit||d.payload.form?.property_id===preselectedUnit.id);
    const available:Entry[]=restored.map((d:any)=>({id:d.id,revision:d.revision,form:{...blank,...d.payload.form},source:d.payload.source,fields:d.payload.fields || {},current:false}));
-   setSavedDrafts(available);items.current=[];setEntries([]);setReady(true);trackGrowth('import_opened','occupied-import');
+   setSavedDrafts(available);const initial=startManual&&!available.length?[newEntry()]:[];items.current=initial;setEntries(initial);setReady(true);trackGrowth('import_opened','occupied-import');
    if(initialFiles?.length)await addFiles(initialFiles);
   }catch(e:any){if(!cancelled&&active.current)setError(e.message);}})();
   const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,session)=>{if(owner.current&&session?.user.id!==owner.current){active.current=false;items.current=[];setEntries([]);setBusy(false);setReady(false);setError('Your session changed. Close setup and sign in again.');}});
   return()=>{cancelled=true;active.current=false;subscription.unsubscribe();returnFocus.current?.focus();};
  },[]);
  useEffect(()=>{
-  if(!ready||busy||reviewing||created||!entries.length)return;
+  if(!ready||busy||reviewing||created||!entries.length||startManual&&entries.every(e=>!e.form.address&&!e.form.building_address&&!e.form.tenant_name&&!e.form.rent&&!e.source))return;
   const timer=setTimeout(()=>{setSaved('Saving draft…');persist('save',entries).then(()=>setSaved('Draft saved.')).catch((e:any)=>{setSaved('Draft not saved.');setError(e.message);});},900);
   return()=>clearTimeout(timer);
  },[entries.map(e=>JSON.stringify([e.id,e.form,e.source,e.fields])).join('|'),ready,busy,reviewing,created]);
- const close=async()=>{if(busy)return;setBusy(true);try{if(ready&&!created&&entries.length)await persist('save',items.current);onClose();}catch(e:any){setError(e.message);}finally{setBusy(false);}};
+ const close=async()=>{if(busy)return;setBusy(true);try{if(ready&&!created&&entries.length&&(!startManual||items.current.some(e=>e.form.address||e.form.building_address||e.form.tenant_name||e.form.rent||e.source)))await persist('save',items.current);onClose();}catch(e:any){setError(e.message);}finally{setBusy(false);}};
  const remove=async(id:string)=>{
   setBusy(true);setError('');
   try {
@@ -122,15 +122,15 @@ export default function AddTenantWizard({onClose,onComplete,preselectedUnit,init
  <section className={styles.dialog}>
   <header className={styles.header}>
    <div className={styles.headingRow}><div>
-    <h2 id="occupied-title" ref={heading} tabIndex={-1} className={styles.title}>{created?'Rental setup complete':reviewing?'Ready to save?':onManualBuilding?'Add a building':preselectedUnit?'Add a tenant':'Add your rentals'}</h2>
+    <h2 id="occupied-title" ref={heading} tabIndex={-1} className={styles.title}>{created?'Rental setup complete':reviewing?'Ready to save?':onManualBuilding?'Add a building':preselectedUnit?'Add a tenant':startManual?'Add one occupied rental':'Add your rentals'}</h2>
     <p className={styles.subtitle}>{created?'Your building, unit and tenant records are connected.':reviewing?'A final look at what will be added.':entries.length?'Check the details below. Edit anything that needs a correction.':'One lease. Building, unit and tenant — together.'}</p>
    </div><button className={styles.close} aria-label="Close rental setup" disabled={busy} onClick={close}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
-   {!created&&<ol className={styles.steps} aria-label="Setup progress">{['Upload','Review','Save'].map((name,i)=><li key={name} className={stage===i+1?styles.active:undefined} aria-current={stage===i+1?'step':undefined}><span>{i+1}</span>{name}</li>)}</ol>}
+   {!created&&<ol className={styles.steps} aria-label="Setup progress">{(startManual?['Start','Details','Save']:['Upload','Review','Save']).map((name,i)=><li key={name} className={stage===i+1?styles.active:undefined} aria-current={stage===i+1?'step':undefined}><span>{i+1}</span>{name}</li>)}</ol>}
   </header>
   <div className={styles.content}>
    {error&&<div role="alert" className={styles.error}>{error}</div>}
    <input ref={fileInput} id="lease-source" aria-label="Lease documents" type="file" multiple={!preselectedUnit} accept=".pdf,.jpg,.jpeg,.png,.webp" disabled={!ready||busy} onChange={e=>{void addFiles(Array.from(e.target.files || []));e.target.value='';}} style={{display:'none'}}/>
-   {created?<div className={styles.success}><div className={styles.uploadIcon}><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="m5 12 4 4L19 6" strokeLinecap="round" strokeLinejoin="round"/></svg></div><h3>{created.length} rental{created.length===1?'':'s'} saved</h3><p>You can invite tenants or set up payments when you’re ready.</p></div>:<>
+   {created?<div className={styles.success}><div className={styles.uploadIcon}><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="m5 12 4 4L19 6" strokeLinecap="round" strokeLinejoin="round"/></svg></div><h3>{created.length} rental{created.length===1?'':'s'} saved</h3><p>You can invite tenants or set up payments when you’re ready.</p>{showPlanNextStep&&<p style={{marginTop:16}}>Need online rent collection or more than one unit? <a href="/pricing">Compare Pro plans and the founding rate if spots remain →</a></p>}</div>:<>
    {!entries.length&&<>
     <div className={styles.drop} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();if(ready&&!busy)void addFiles(Array.from(e.dataTransfer.files));}}>
      <div className={styles.uploadIcon}>{uploadIcon}</div><h3>Start with your lease</h3><p>Drop a document here. We’ll fill in the details.</p>

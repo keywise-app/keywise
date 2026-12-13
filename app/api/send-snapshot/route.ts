@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
-import { sendMonthlySnapshot } from '../cron/monthly-snapshot/route';
+import { sendMonthlySnapshot } from '@/app/lib/monthly-snapshot';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;

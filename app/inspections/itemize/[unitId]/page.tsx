@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { useParams } from 'next/navigation';
 import { supabase } from '../../../lib/supabase';
 import { T, btn, card, input, label as labelStyle } from '../../../lib/theme';
 import { calculateTotals, daysUntilDeadline, getDeadline, type LineItem } from '../../../../lib/compliance/ca/ab2801-itemization';
@@ -9,8 +10,8 @@ import { calculateTotals, daysUntilDeadline, getDeadline, type LineItem } from '
 // Component
 // ---------------------------------------------------------------------------
 
-export default function ItemizePage({ params }: { params: { unitId: string } }) {
-  const unitId = params.unitId;
+export default function ItemizePage() {
+  const {unitId}=useParams<{unitId:string}>();
   const [lineItems, setLineItems] = useState<LineItem[]>([]);
   const [depositAmount, setDepositAmount] = useState<number>(0);
   const [moveOutDate, setMoveOutDate] = useState('');
