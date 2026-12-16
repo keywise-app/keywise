@@ -8,6 +8,7 @@ import { CpiRegionId, COUNTY_TO_REGION, LOCAL_ORDINANCES, type LocalOrdinanceCon
 interface ZipLookupResult {
   region: CpiRegionId;
   county: string;
+  regionUncertain?: boolean;
   city?: string;
   localOrdinance?: LocalOrdinanceConfig & { city: string };
 }
@@ -61,7 +62,7 @@ const ZIP_PREFIX_TO_COUNTY: [number, number, string][] = [
   // San Joaquin / Stanislaus / Fresno
   [932, 933, 'Kern'], [934, 934, 'Santa Barbara'],
   [936, 938, 'Fresno'], [939, 939, 'Monterey'],
-  [948, 948, 'Solano'], [954, 955, 'Sonoma'],
+  [948, 948, 'Contra Costa'], [954, 955, 'Sonoma'],
   [959, 961, 'Shasta/Northern CA'],
 ];
 
@@ -135,17 +136,24 @@ export function lookupZip(zip: string): ZipLookupResult {
 
   // Check specific city first
   const city = ZIP_TO_CITY[clean];
-  const county = getCountyFromZip(clean);
+  // The three-digit prefix is not sufficient for all ZIPs that straddle
+  // counties in different state-rate areas. Avoid a number for ambiguous prefixes.
+  const prefix = parseInt(clean.substring(0, 3), 10);
+  const regionUncertain = [922, 935, 945, 949].includes(prefix);
+  const coronaArea = /^928(?:60|77|78|79|80|81|82|83)$/.test(clean);
+  const county = coronaArea ? 'Riverside' : getCountyFromZip(clean);
   const region = COUNTY_TO_REGION[county] || 'west-region';
 
   // Check for LA city (most LA County zips are in the city of LA)
-  const prefix = parseInt(clean.substring(0, 3), 10);
   const isLACity = !city && LA_CITY_ZIP_PREFIXES.includes(prefix);
-  const resolvedCity = city || (isLACity ? 'Los Angeles' : undefined);
+  const santaAna = /^9270[1-8]$/.test(clean);
+  const palmSprings = /^9226[234]$/.test(clean);
+  const sacramento = /^958/.test(clean);
+  const resolvedCity = city || (santaAna ? 'Santa Ana' : palmSprings ? 'Palm Springs' : sacramento ? 'Sacramento' : isLACity ? 'Los Angeles' : undefined);
 
   // Look up local ordinance
   const ordConfig = resolvedCity ? LOCAL_ORDINANCES[resolvedCity] : undefined;
   const localOrdinance = ordConfig ? { ...ordConfig, city: resolvedCity! } : undefined;
 
-  return { region, county, city: resolvedCity, localOrdinance };
+  return { region, county, regionUncertain, city: resolvedCity, localOrdinance };
 }

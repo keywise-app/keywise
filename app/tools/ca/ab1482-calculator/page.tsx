@@ -4,7 +4,7 @@ import CalculatorSection from './CalculatorSection';
 
 export const metadata: Metadata = {
   title: 'AB 1482 California Rent Cap Calculator (2026) | Free Tool | Keywise',
-  description: 'Free calculator for California\'s AB 1482 rent cap. Estimate your max allowable increase in 60 seconds. Multi-property support, account saving, CPI auto-updates.',
+  description: 'Free calculator for California\'s AB 1482 rent cap. Estimate your max allowable increase in 60 seconds. Includes multiple properties and date-bounded official state rates.',
   alternates: { canonical: 'https://keywise.app/tools/ca/ab1482-calculator' },
   openGraph: {
     title: 'AB 1482 California Rent Cap Calculator (2026) | Free Tool | Keywise',
@@ -56,7 +56,7 @@ export default function AB1482CalculatorPage() {
           California Rent Cap Calculator
         </h1>
         <p style={{ fontSize: 16, color: INK_MID, margin: '0 auto', maxWidth: 520, lineHeight: 1.6 }}>
-          Estimate the maximum allowable rent increase for your California rental property under AB 1482 (Tenant Protection Act). Updated with 2026 CPI data from the Bureau of Labor Statistics.
+          Estimate the maximum allowable rent increase for your California rental property under AB 1482 (Tenant Protection Act). Uses the California Attorney General’s published statewide rates for covered dates. Verify stricter local rules before acting.
         </p>
       </div>
 
@@ -78,7 +78,7 @@ export default function AB1482CalculatorPage() {
               },
               {
                 q: 'How is the rent cap calculated?',
-                a: 'The maximum annual increase is 5% + the April-to-April CPI change for your region, capped at 10%. The CPI component uses the BLS Consumer Price Index for All Urban Consumers (CPI-U) for the metropolitan area where the property is located.',
+                a: 'The statewide annual cap is 5% plus the applicable change in the cost of living, up to 10%. Check the California Attorney General’s published region and effective date.',
               },
               {
                 q: 'Which properties are exempt from AB 1482?',
@@ -86,11 +86,11 @@ export default function AB1482CalculatorPage() {
               },
               {
                 q: 'What if my city has its own rent control?',
-                a: 'If your city has a local rent control ordinance with a lower cap than AB 1482 (e.g., Los Angeles RSO at 3%, San Francisco at 1.4%), the stricter local rate applies. This calculator checks for local ordinances and shows the applicable rate.',
+                a: 'A stricter applicable city or county rule can lower the maximum. The calculator does not verify every local ordinance or determine whether a specific unit is covered.',
               },
               {
                 q: 'How much notice do I need to give?',
-                a: 'Per California Civil Code 827, landlords must give at least 30 days written notice for rent increases of 10% or less within a 12-month period, and 90 days for increases exceeding 10%.',
+                a: 'California Civil Code § 827 generally requires at least 30 days’ written notice for increases of 10% or less in a 12-month period. A 90-day notice requirement for larger, otherwise lawful increases does not override the AB 1482 cap. Confirm service rules and other applicable protections before giving notice.',
               },
               {
                 q: 'When does AB 1482 expire?',
@@ -146,7 +146,7 @@ export default function AB1482CalculatorPage() {
             '@type': 'FAQPage',
             mainEntity: [
               { '@type': 'Question', name: 'What is AB 1482?', acceptedAnswer: { '@type': 'Answer', text: 'AB 1482, the California Tenant Protection Act, limits annual rent increases to 5% plus the local CPI change, or 10%, whichever is lower.' } },
-              { '@type': 'Question', name: 'How is the California rent cap calculated?', acceptedAnswer: { '@type': 'Answer', text: 'The maximum annual increase is 5% + the April-to-April CPI change for your region, capped at 10%.' } },
+              { '@type': 'Question', name: 'How is the California rent cap calculated?', acceptedAnswer: { '@type': 'Answer', text: 'The statewide cap is 5% plus the applicable percentage change in the cost of living, up to 10%; check the region and effective date.' } },
               { '@type': 'Question', name: 'Which properties are exempt from AB 1482?', acceptedAnswer: { '@type': 'Answer', text: 'New construction (within 15 years), single-family homes with proper notice, owner-occupied duplexes, and deed-restricted affordable housing.' } },
             ],
           }),

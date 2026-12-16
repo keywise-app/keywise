@@ -413,7 +413,7 @@ export default function AppRoot() {
       } else {
         // Landlord, null role, or recovery flow
         setUserRole('landlord');
-        if (!profile?.full_name) setShowOnboarding(true);
+        if (!profile?.full_name && localStorage.getItem(`kw_onboarding_seen:${session.user.id}`) !== '1') setShowOnboarding(true);
       }
       } catch (err) {
         console.error('[auth] resolveAuth error:', err);

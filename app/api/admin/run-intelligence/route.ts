@@ -16,7 +16,7 @@ export async function POST(req: Request) {
     );
 
     // Import and run intelligence
-    const { runIntelligence } = await import('../../cron/competitive-intelligence/route');
+    const { runIntelligence } = await import('@/app/lib/competitive-intelligence');
     const result = await runIntelligence(supabase);
     return NextResponse.json(result);
   } catch (err: any) {

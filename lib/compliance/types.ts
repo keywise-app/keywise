@@ -31,6 +31,7 @@ export interface DoubleIncreaseWarning {
 export interface RentCapResult {
   eligible: boolean;
   exemptionReason?: string;
+  unavailableReason?: string;
   localOrdinance?: LocalOrdinance;
   localOverrides: boolean;
 

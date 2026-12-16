@@ -1,10 +1,7 @@
 // lib/compliance/ca/ab1482-config.ts
 //
 // AB 1482 (Tenant Protection Act) configuration.
-// Update this file annually when BLS publishes new April CPI data.
-//
-// Last updated: June 10, 2026
-// Sources: BLS CPI-U data series (see ab1482-research-2026.md for URLs)
+// Verify both rates and date ranges against the Attorney General's published chart before extending coverage.
 
 export const AB1482_FIXED_COMPONENT = 5.0;
 export const AB1482_HARD_CAP = 10.0;
@@ -19,53 +16,35 @@ export type CpiRegionId =
   | 'san-diego'
   | 'west-region';
 
-export interface CpiRegionData {
-  cpi: number | null; // null = not yet published by BLS
-  label: string;
-  seriesId: string;
+export const AB1482_RATE_SOURCE = 'https://oag.ca.gov/rentcaps';
+
+interface VerifiedCapPeriod {
+  from: string; // inclusive YYYY-MM-DD
+  through: string; // inclusive YYYY-MM-DD
+  rates: Record<CpiRegionId, number>;
 }
 
-export interface CpiPeriod {
-  id: string;
-  label: string;
-  effectiveBefore?: string; // ISO date — use this period for increases before this date
-  effectiveOnOrAfter?: string; // ISO date — use this period for increases on/after this date
-  regions: Record<CpiRegionId, CpiRegionData>;
-}
-
-// Period 1: increases effective before Aug 1, 2026
-// Uses April 2024 → April 2025 CPI change
-// All values verified against BLS on June 10, 2026
-const PRE_AUG_2026: CpiPeriod = {
-  id: 'pre-aug-2026',
-  label: 'Before August 1, 2026 (April 2025 CPI)',
-  effectiveBefore: '2026-08-01',
-  regions: {
-    'los-angeles': { cpi: 3.0, label: 'Los Angeles-Long Beach-Anaheim', seriesId: 'CUURS49ASA0' },
-    'san-francisco': { cpi: 2.5, label: 'San Francisco-Oakland-Hayward', seriesId: 'CUURS49BSA0' },
-    'riverside': { cpi: 3.5, label: 'Riverside-San Bernardino-Ontario', seriesId: 'CUURS49CSA0' },
-    'san-diego': { cpi: 4.0, label: 'San Diego-Carlsbad', seriesId: 'CUURS49ESA0' },
-    'west-region': { cpi: 2.1, label: 'West Region (rest of CA)', seriesId: 'CUUR0400SA0' },
+// California Attorney General statewide rent-increase chart, verified December 10, 2026.
+// Enter the published cap directly: the statewide CPI (not the West Region index)
+// applies in all other counties, and the relevant BLS month is not always April.
+export const VERIFIED_CAP_PERIODS: VerifiedCapPeriod[] = [
+  {
+    from: '2025-08-01', through: '2026-07-31',
+    rates: { 'los-angeles': 8, 'riverside': 7.5, 'san-diego': 8.8, 'san-francisco': 6.3, 'west-region': 7.7 },
   },
-};
-
-// Period 2: increases effective Aug 1, 2026+
-// Uses April 2025 → April 2026 CPI change
-// Some regions not yet published (bimonthly BLS schedule)
-const POST_AUG_2026: CpiPeriod = {
-  id: 'post-aug-2026',
-  label: 'August 1, 2026 and later (April 2026 CPI)',
-  effectiveOnOrAfter: '2026-08-01',
-  regions: {
-    'los-angeles': { cpi: 3.7, label: 'Los Angeles-Long Beach-Anaheim', seriesId: 'CUURS49ASA0' },
-    'san-francisco': { cpi: null, label: 'San Francisco-Oakland-Hayward (pending BLS ~July 2026)', seriesId: 'CUURS49BSA0' },
-    'riverside': { cpi: null, label: 'Riverside-San Bernardino-Ontario (pending BLS)', seriesId: 'CUURS49CSA0' },
-    'san-diego': { cpi: null, label: 'San Diego-Carlsbad (pending BLS)', seriesId: 'CUURS49ESA0' },
-    'west-region': { cpi: 3.5, label: 'West Region (rest of CA)', seriesId: 'CUUR0400SA0' },
+  {
+    from: '2026-08-01', through: '2027-07-31',
+    rates: { 'los-angeles': 8.7, 'riverside': 8.1, 'san-diego': 8.2, 'san-francisco': 8.8, 'west-region': 8.6 },
   },
-};
+];
 
-export const CPI_PERIODS: CpiPeriod[] = [PRE_AUG_2026, POST_AUG_2026];
+export const CAP_REGION_LABELS: Record<CpiRegionId, string> = {
+  'los-angeles': 'Los Angeles and Orange counties',
+  'riverside': 'Riverside and San Bernardino counties',
+  'san-diego': 'San Diego County',
+  'san-francisco': 'San Francisco area',
+  'west-region': 'All other California counties',
+};
 
 // Local rent control ordinances that may override AB 1482 (stricter = lower cap)
 // These cities have their own rent stabilization; AB 1482 still applies as a ceiling
@@ -98,13 +77,15 @@ export const LOCAL_ORDINANCES: Record<string, LocalOrdinanceConfig> = {
   'Alameda':        { rate: 1.0, note: 'AGA cap', effectivePeriod: 'Sep 2025 – Aug 2026' },
   'East Palo Alto': { rate: 0, note: 'Vacancy control — contact city for current rate' },
   'Hayward':        { rate: 5.0, note: 'Up to 5% per ordinance — verify with city' },
+  'Santa Ana':      { rate: 0, note: 'Verify the current rate with the city' },
+  'Palm Springs':   { rate: 0, note: 'Verify the current rate with the city' },
+  'Sacramento':     { rate: 0, note: 'Verify the current rate with the city' },
 };
 
 // County → CPI region mapping
 export const COUNTY_TO_REGION: Record<string, CpiRegionId> = {
   'Los Angeles': 'los-angeles',
   'Orange': 'los-angeles',
-  'Ventura': 'los-angeles',
   'San Francisco': 'san-francisco',
   'Alameda': 'san-francisco',
   'Contra Costa': 'san-francisco',

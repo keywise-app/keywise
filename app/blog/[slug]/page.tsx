@@ -4,6 +4,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import { correctLegacyGuide } from '@/lib/content/correct-legacy-guides';
 
 const N = '#0F3460';
 const TEAL = '#00D4AA';
@@ -157,7 +158,7 @@ export default async function DynamicBlogPost(
               td: ({ children }) => <td style={{ padding: '8px 12px', borderBottom: `1px solid ${BORDER}`, color: INK_MID }}>{children}</td>,
             }}
           >
-            {post.markdown}
+            {correctLegacyGuide(slug, post.markdown)}
           </ReactMarkdown>
         </div>
 

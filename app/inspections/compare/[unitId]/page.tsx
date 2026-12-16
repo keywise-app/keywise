@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { useParams } from 'next/navigation';
 import { supabase } from '../../../lib/supabase';
 import { T, btn, card } from '../../../lib/theme';
 import type { Finding, Classification } from '../../../../lib/compliance/ca/ab2801-analysis';
@@ -32,8 +33,8 @@ interface RoomPair {
 // Component
 // ---------------------------------------------------------------------------
 
-export default function ComparePage({ params }: { params: { unitId: string } }) {
-  const unitId = params.unitId;
+export default function ComparePage() {
+  const {unitId}=useParams<{unitId:string}>();
   const [roomPairs, setRoomPairs] = useState<RoomPair[]>([]);
   const [findings, setFindings] = useState<Finding[]>([]);
   const [analyzing, setAnalyzing] = useState(false);
